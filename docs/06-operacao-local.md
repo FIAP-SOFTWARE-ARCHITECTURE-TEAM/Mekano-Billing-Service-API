@@ -2,7 +2,7 @@
 
 ## Estado atual
 
-Esta branch (`start`) é documental. Não existe `pom.xml`, wrapper Maven, código compilável, banco, migration, API ou `docker-compose.yml` do Billing; portanto, ainda não há comandos de inicialização, portas, credenciais locais ou conexão DBeaver a publicar. Não copiar comandos de execução do monólito/Supplies como se funcionassem aqui.
+O Billing possui Maven Wrapper e skeleton Java/Quarkus compilável. Para verificar a fundação, execute `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS, com Java 17. Não há banco, migrations, endpoints de negócio ou `docker-compose.yml`; portanto, a aplicação ainda não fornece um runtime local funcional, portas de negócio, credenciais ou conexão DBeaver. Não copiar comandos de execução do monólito/Supplies como se funcionassem aqui.
 
 ## Planejamento
 

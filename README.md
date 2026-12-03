@@ -1,8 +1,8 @@
 ﻿# Mekano Billing Service API
 
-Serviço de **orçamentos e faturamento/pagamentos** do Mekano. Este repositório está na etapa inicial de bootstrap documental.
+Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture; as funcionalidades de negócio seguem planejadas para etapas posteriores.
 
-> **Estado atual:** somente documentação e arquivos de bootstrap. Ainda não há aplicação Java, módulos Maven, migrations, banco configurado, API, testes, runtime local, CI executável ou integração Evolution implementados.
+> **Estado atual:** os quatro módulos Maven compilam e o `billing-rest` empacota uma aplicação Quarkus mínima, sem endpoints. Há CI de build em GitHub Actions. Não existem ainda modelos ou casos de uso financeiros, persistência/migrations, API de negócio, testes de funcionalidades, runtime Docker nem integração Evolution.
 
 ## Missão e limites
 
@@ -10,32 +10,32 @@ O Billing será responsável pelo ciclo de vida do orçamento e pelo registro/es
 
 Não é responsabilidade deste serviço manter ordens de serviço, catálogo de clientes/veículos/peças, estoque, movimentos de estoque ou entrega de veículos. As integrações e contratos serão definidos nas etapas futuras; nada disso está implementado nesta branch.
 
-## Arquitetura planejada
+## Fundação implementada
 
-A referência dos serviços irmãos é Clean Architecture em quatro módulos Maven: `billing-domain`, `billing-application`, `billing-infrastructure` e `billing-rest`. O domínio não dependerá de framework; casos de uso dependerão de portas; persistência, recursos REST e integrações ficarão nas camadas externas. A topologia é proposta, não código presente.
+A estrutura segue Clean Architecture em quatro módulos Maven: `billing-domain`, `billing-application`, `billing-infrastructure` e `billing-rest`. As dependências entre módulos são direcionadas para dentro: application e infrastructure dependem de domain; rest depende de application e infrastructure. O módulo domain não depende de frameworks. Os módulos ainda não contêm comportamento de negócio ou persistência.
 
-| Referência | Plano |
+| Tecnologia | Configuração atual |
 |---|---|
 | Java | 17 |
 | Quarkus | 3.36.0 |
-| Build | Maven multi-módulo com wrapper |
-| Banco/migrations | PostgreSQL 16 e Flyway |
-| Mapeamento e testes | MapStruct, Lombok, JUnit 5, Mockito, RestAssured e Postman/Newman conforme necessidade |
+| Build | Maven multi-módulo; Maven Wrapper 3.3.4 com Maven 3.9.15 |
+| CI | `./mvnw -B -ntp verify` em push de `main`/`feature/**` e pull requests para `main` |
 
-As versões são referência alinhada aos serviços Mekano; a configuração do Billing será criada e validada nas etapas de implementação.
+As versões seguem os padrões verificados nos repositórios Mekano Supplies e Registry.
 
 ## Roadmap
 
 O sequenciamento detalhado, dependências e critérios de aceite estão em [`docs/02-plano-de-tarefas.md`](docs/02-plano-de-tarefas.md).
 
 1. `start`: bootstrap e documentação desta branch.
-2. Fundação, domínio, casos de uso, persistência/outbox, API e runtime local.
-3. Documentação de aceitação e testes/gates de qualidade, incluindo cobertura-alvo de 80%.
-4. Integração de saída WhatsApp via Evolution somente na etapa final, depois do core e dos testes BDD/Postman.
+2. `feature/billing-foundation`: POMs, wrapper, skeleton Quarkus e CI de build (fundação implementada).
+3. Domínio, casos de uso, persistência/outbox, API e runtime local nas etapas seguintes do plano.
+4. Documentação de aceitação e testes/gates de qualidade, incluindo cobertura-alvo de 80%.
+5. Integração de saída WhatsApp via Evolution somente na etapa final, depois do core e dos testes BDD/Postman.
 
-## Executar
+## Verificar o build
 
-Ainda não há aplicação ou ambiente local executável neste repositório. Pré-requisitos e operação futura estão descritos em [`docs/06-operacao-local.md`](docs/06-operacao-local.md). Não execute comandos de build ou compose até que as etapas correspondentes sejam implementadas.
+Com Java 17 instalado, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Isso verifica compilação e empacotamento; ainda não inicia um serviço funcional. Pré-requisitos e operação futura estão descritos em [`docs/06-operacao-local.md`](docs/06-operacao-local.md).
 
 O projeto segue um fluxo acadêmico resetável, sem produção. Quando houver um Compose local próprio, `docker compose down -v` apagará os volumes locais do projeto e será uma operação destrutiva; não deve ser executado contra recursos compartilhados ou ambientes externos.
 

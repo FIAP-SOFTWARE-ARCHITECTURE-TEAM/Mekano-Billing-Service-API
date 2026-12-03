@@ -1,10 +1,10 @@
-﻿# Arquitetura planejada — Mekano Billing Service API
+# Arquitetura — Mekano Billing Service API
 
-> Esta é uma arquitetura de referência para etapas futuras. Nesta branch não existem módulos ou código executável.
+> A topologia Maven está implementada nesta etapa; componentes de negócio, persistência e endpoints continuam planejados.
 
 ## Camadas e dependências
 
-A referência é Clean Architecture, alinhada aos serviços irmãos do Mekano:
+A estrutura Maven segue Clean Architecture, alinhada aos serviços irmãos do Mekano:
 
 ```text
 billing-rest (aplicação Quarkus, recursos e DTOs)
@@ -17,7 +17,7 @@ billing-infrastructure ──> billing-domain
 billing-rest ──> módulos de aplicação/infraestrutura
 ```
 
-O domínio não deve importar Quarkus, JPA ou REST. Casos de uso dependem de portas; adaptadores concretos implementam essas portas nas camadas externas. Recursos REST não são donos de transações. A política detalhada será fechada na etapa `feature/billing-foundation`.
+As dependências de módulos implementadas são `billing-application -> billing-domain`, `billing-infrastructure -> billing-domain` e `billing-rest -> billing-application + billing-infrastructure`. O domínio não tem dependências de framework. Os módulos ainda não têm modelos, casos de uso, adaptadores, recursos REST ou configuração de persistência; portanto, regras de portas e transações serão detalhadas nas etapas correspondentes.
 
 ## Ownership e persistência
 
@@ -28,7 +28,7 @@ O domínio não deve importar Quarkus, JPA ou REST. Casos de uso dependem de por
 
 ## Stack de referência
 
-Java 17, Quarkus 3.36.0, Maven multi-módulo, PostgreSQL 16, Flyway, Hibernate ORM/Panache e MapStruct/Lombok são referências dos repositórios irmãos. Nenhuma dependência ou versão foi ainda configurada aqui.
+Java 17, Quarkus 3.36.0, Maven 3.9.15 (Wrapper 3.3.4), MapStruct 1.6.3, Lombok 1.18.46 e Jandex 3.5.3 estão configurados conforme os padrões atuais dos repositórios irmãos. PostgreSQL 16, Flyway e Hibernate ORM/Panache continuam sendo referências futuras e ainda não estão configurados.
 
 ## Comunicação externa
 
@@ -36,4 +36,4 @@ A Evolution API será avaliada como adaptador de saída de WhatsApp somente em `
 
 ## Observabilidade, segurança e transações
 
-Detalhes serão definidos ao implementar a fundação. Devem ser validados, no mínimo, limites transacionais no use case, logging sem credenciais/PII, configurações por ambiente e comportamento resiliente para integrações. Não inferir que esses controles já existem neste repositório.
+Os detalhes de transações, logging sem credenciais/PII, configurações por ambiente e resiliência serão definidos junto das implementações de negócio e integração. A fundação atual não implementa esses comportamentos.

@@ -1,5 +1,5 @@
 ﻿# Workflows do Billing
 
-Nesta branch não há workflow CI executável: o repositório ainda não tem Maven, aplicação ou testes para executar. Um workflow que faça build neste estado seria inválido, e um workflow vazio/no-op poderia sugerir gates inexistentes.
+O workflow [`ci.yml`](ci.yml) executa `./mvnw -B -ntp verify` com Java 17 em pushes para `main` e `feature/**`, e em pull requests para `main`. Ele valida compilação e empacotamento dos módulos; não executa testes funcionais nem gates de cobertura, Sonar ou Newman.
 
-A configuração CI será introduzida na etapa `feature/billing-quality-gates`, depois que o código, testes e runtime necessário existirem. Os gates planejados estão em [`../../docs/04-testes-e-qualidade.md`](../../docs/04-testes-e-qualidade.md) e a sequência completa em [`../../docs/02-plano-de-tarefas.md`](../../docs/02-plano-de-tarefas.md).
+Os gates adicionais de qualidade e testes planejados estão em [`../../docs/04-testes-e-qualidade.md`](../../docs/04-testes-e-qualidade.md); a sequência completa está em [`../../docs/02-plano-de-tarefas.md`](../../docs/02-plano-de-tarefas.md).
