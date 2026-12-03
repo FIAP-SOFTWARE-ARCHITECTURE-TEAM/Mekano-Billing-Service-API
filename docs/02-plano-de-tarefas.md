@@ -1,13 +1,13 @@
 ﻿# Plano de execução — Mekano Billing Service API
 
-As etapas são sequenciais e cada uma é entregue em sua própria branch com PR para `main`. Não fazer commits diretos em `main`. A branch inicial solicitada é exatamente `start` (não `feature/start`). Os itens abaixo são planejados; apenas o bootstrap documental de `start` é o escopo atual.
+As etapas são sequenciais e cada uma é entregue em sua própria branch com PR para `main`. Não fazer commits diretos em `main`. A branch inicial solicitada foi exatamente `start` (não `feature/start`). O estado registrado neste plano reflete a fundação implementada em `feature/billing-foundation`; as demais etapas seguem planejadas.
 
 ## Branches, objetivo e aceite
 
 | Ordem | Branch | Objetivo | Critério de aceite principal |
 |---:|---|---|---|
 | 0 | `start` | README, `.gitignore`, índice e documentos de planejamento | Documentação coerente; status bootstrap-only explícito; links internos válidos. |
-| 1 | `feature/billing-foundation` | POM multi-módulo, wrapper/configuração base e convenções | Build de módulos compila; dependências seguem a direção arquitetural; README atualizado com fatos verificados. |
+| 1 | `feature/billing-foundation` | POM multi-módulo, wrapper/configuração base e convenções | Implementado: módulos compilam, dependências seguem a direção arquitetural e README descreve fatos verificados. |
 | 2 | `feature/billing-domain` | Modelo de orçamento/pagamento, value objects, regras, portas e eventos | Testes unitários de domínio cobrem regras e invariantes; sem dependência de framework. |
 | 3 | `feature/billing-use-cases` | Casos de uso e orquestração | Testes Mockito cobrem fluxos e falhas; transações e limites de responsabilidade definidos. |
 | 4 | `feature/billing-persistence-outbox` | Entidades, repositórios, migrations próprias e outbox | Flyway aplica do zero; persistência/idempotência e outbox testadas em banco compatível. |
@@ -25,4 +25,4 @@ A integração de respostas recebidas por webhook fica fora do escopo atual, inc
 
 ## Situação da etapa atual
 
-`start` contém somente documentação e arquivos de bootstrap. Nenhuma das etapas de implementação, teste automatizado, build, banco ou CI está concluída.
+`feature/billing-foundation` adiciona o parent Maven, os quatro módulos, o Maven Wrapper, o skeleton Quarkus e CI de `verify`. Não implementa domínio financeiro, persistência/migrations, API de negócio, testes funcionais, runtime Docker ou Evolution. O CI desta etapa verifica somente o build.

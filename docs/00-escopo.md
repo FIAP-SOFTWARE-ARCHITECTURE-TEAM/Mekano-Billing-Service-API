@@ -10,11 +10,11 @@ O Billing será responsável pelos orçamentos vinculados ao fluxo comercial da 
 
 **Fora do Billing:** ordem de serviço, clientes, veículos, catálogo de peças/serviços, saldo e movimentos de estoque, requisição/NF de entrada, entrega do veículo, autenticação central e recebimento de respostas WhatsApp por webhook nesta fase. Identificadores de recursos externos serão referências, não chaves estrangeiras para bancos de outros serviços.
 
-O envio de WhatsApp via Evolution é explicitamente posterior ao core, aos testes BDD/Postman e aos quality gates; não está implementado em `start`.
+O envio de WhatsApp via Evolution é explicitamente posterior ao core, aos testes BDD/Postman e aos quality gates; não está implementado.
 
 ## Estado verificado
 
-O repositório está na branch `start` e contém somente bootstrap documental. Não há código Java/Maven, banco, schema, API, testes, Docker Compose, pipeline CI funcional ou integração ativa. As seções de arquitetura e execução descrevem intenção futura, não capacidades existentes.
+O repositório contém uma fundação Java/Maven/Quarkus com quatro módulos e CI de build. Ainda não há modelos ou casos de uso financeiros, banco/schema/migrations, API de negócio, testes funcionais, Docker Compose ou integração Evolution. A implementação atual não oferece fluxos de negócio.
 
 ## Contexto e resetabilidade
 
