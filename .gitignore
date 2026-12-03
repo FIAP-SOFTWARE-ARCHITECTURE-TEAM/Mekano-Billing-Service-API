@@ -1,0 +1,73 @@
+# Java / Maven
+target/
+build/
+/out/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+*.war
+*.ear
+*.nar
+dependency-reduced-pom.xml
+.flattened-pom.xml
+.mvn/timing.properties
+
+# Quarkus
+.quarkus/
+quarkus-app/
+*.quarkus.log
+
+# Logs, dumps e cobertura
+*.log
+logs/
+*.exec
+*.hprof
+*.pid
+*.dump
+surefire-reports/
+failsafe-reports/
+jacoco.exec
+jacoco-report/
+coverage/
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+.apt_generated/
+bin/
+nbproject/
+*.nb-project
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Ambiente local e credenciais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+secrets/
+
+# Compose local
+docker-compose.override.yml
+
+# Temporários
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+~$*
+

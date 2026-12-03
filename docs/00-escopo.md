@@ -1,0 +1,28 @@
+﻿# Escopo — Mekano Billing Service API
+
+## Missão planejada
+
+O Billing será responsável pelos orçamentos vinculados ao fluxo comercial da oficina e pelos pagamentos associados a esses orçamentos: criação e consulta do orçamento, itens/valores, decisão do cliente e acompanhamento de pagamento, conforme contratos a definir nas etapas de domínio e API.
+
+## Limites de ownership
+
+**Dentro do Billing (planejado):** orçamento, seus itens/snapshot de valores, registros de pagamento e eventos de integração que o próprio serviço precise publicar/processar com confiabilidade (outbox).
+
+**Fora do Billing:** ordem de serviço, clientes, veículos, catálogo de peças/serviços, saldo e movimentos de estoque, requisição/NF de entrada, entrega do veículo, autenticação central e recebimento de respostas WhatsApp por webhook nesta fase. Identificadores de recursos externos serão referências, não chaves estrangeiras para bancos de outros serviços.
+
+O envio de WhatsApp via Evolution é explicitamente posterior ao core, aos testes BDD/Postman e aos quality gates; não está implementado em `start`.
+
+## Estado verificado
+
+O repositório está na branch `start` e contém somente bootstrap documental. Não há código Java/Maven, banco, schema, API, testes, Docker Compose, pipeline CI funcional ou integração ativa. As seções de arquitetura e execução descrevem intenção futura, não capacidades existentes.
+
+## Contexto e resetabilidade
+
+A entrega é acadêmica e resetável, sem produção. O banco do Billing será isolado dos demais serviços. Após a criação futura de um Compose próprio, `docker compose down -v` remove volumes locais e é destrutivo; usá-lo somente para o ambiente local e volume próprio do Billing, nunca para dados compartilhados.
+
+## Critérios de escopo
+
+- O serviço não passa a ser proprietário de OS ou estoque.
+- Dados de outros serviços são referenciados por UUID/identificador e integrados por contratos explícitos.
+- A integração externa não pode ser apresentada como existente antes da etapa indicada no [plano](02-plano-de-tarefas.md).
+- A implementação deve começar somente após aprovação do respectivo PR da etapa anterior.
