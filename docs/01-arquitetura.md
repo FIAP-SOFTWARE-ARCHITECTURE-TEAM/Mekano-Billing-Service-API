@@ -1,6 +1,6 @@
 # Arquitetura — Mekano Billing Service API
 
-> A topologia Maven está implementada nesta etapa; componentes de negócio, persistência e endpoints continuam planejados.
+> A topologia Maven e o domínio financeiro estão implementados. Casos de uso, persistência e endpoints continuam planejados.
 
 ## Camadas e dependências
 
@@ -17,7 +17,7 @@ billing-infrastructure ──> billing-domain
 billing-rest ──> módulos de aplicação/infraestrutura
 ```
 
-As dependências de módulos implementadas são `billing-application -> billing-domain`, `billing-infrastructure -> billing-domain` e `billing-rest -> billing-application + billing-infrastructure`. O domínio não tem dependências de framework. Os módulos ainda não têm modelos, casos de uso, adaptadores, recursos REST ou configuração de persistência; portanto, regras de portas e transações serão detalhadas nas etapas correspondentes.
+As dependências de módulos implementadas são `billing-application -> billing-domain`, `billing-infrastructure -> billing-domain` e `billing-rest -> billing-application + billing-infrastructure`. O domínio não tem dependências de framework e contém os modelos de orçamento e pagamento, value objects financeiros, regras de estado e evento de pagamento confirmado. Não há casos de uso, adaptadores, recursos REST ou configuração de persistência; portas e transações serão detalhadas nas etapas correspondentes.
 
 ## Ownership e persistência
 

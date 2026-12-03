@@ -2,7 +2,7 @@
 
 Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture; as funcionalidades de negócio seguem planejadas para etapas posteriores.
 
-> **Estado atual:** os quatro módulos Maven compilam e o `billing-rest` empacota uma aplicação Quarkus mínima, sem endpoints. Há CI de build em GitHub Actions. Não existem ainda modelos ou casos de uso financeiros, persistência/migrations, API de negócio, testes de funcionalidades, runtime Docker nem integração Evolution.
+> **Estado atual:** os quatro módulos Maven compilam e o domínio financeiro tem modelos e testes unitários puros. O `billing-rest` ainda empacota uma aplicação Quarkus mínima, sem endpoints; não existem casos de uso, persistência/migrations, API de negócio, testes de integração, runtime Docker nem integração Evolution.
 
 ## Missão e limites
 
@@ -12,7 +12,7 @@ Não é responsabilidade deste serviço manter ordens de serviço, catálogo de 
 
 ## Fundação implementada
 
-A estrutura segue Clean Architecture em quatro módulos Maven: `billing-domain`, `billing-application`, `billing-infrastructure` e `billing-rest`. As dependências entre módulos são direcionadas para dentro: application e infrastructure dependem de domain; rest depende de application e infrastructure. O módulo domain não depende de frameworks. Os módulos ainda não contêm comportamento de negócio ou persistência.
+A estrutura segue Clean Architecture em quatro módulos Maven: `billing-domain`, `billing-application`, `billing-infrastructure` e `billing-rest`. As dependências entre módulos são direcionadas para dentro: application e infrastructure dependem de domain; rest depende de application e infrastructure. O módulo domain não depende de frameworks e contém modelos e regras de negócio; application, infrastructure e REST ainda não implementam funcionalidades de negócio ou persistência.
 
 | Tecnologia | Configuração atual |
 |---|---|
@@ -29,7 +29,7 @@ O sequenciamento detalhado, dependências e critérios de aceite estão em [`doc
 
 1. `start`: bootstrap e documentação desta branch.
 2. `feature/billing-foundation`: POMs, wrapper, skeleton Quarkus e CI de build (fundação implementada).
-3. Domínio, casos de uso, persistência/outbox, API e runtime local nas etapas seguintes do plano.
+3. Domínio implementado em `feature/billing-domain`; casos de uso, persistência/outbox, API e runtime local seguem nas etapas seguintes do plano.
 4. Documentação de aceitação e testes/gates de qualidade, incluindo cobertura-alvo de 80%.
 5. Integração de saída WhatsApp via Evolution somente na etapa final, depois do core e dos testes BDD/Postman.
 
