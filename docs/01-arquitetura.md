@@ -1,6 +1,6 @@
 # Arquitetura — Mekano Billing Service API
 
-> A topologia Maven e o domínio financeiro estão implementados. Casos de uso, persistência e endpoints continuam planejados.
+> A topologia Maven, o domínio financeiro e os casos de uso centrais estão implementados. Os serviços de T3 são classes Java testáveis por constructor injection, não beans CDI; o wiring CDI e transações efetivas ficam para T4, junto aos adaptadores reais. Assim, a aplicação REST Quarkus ainda não inicia estes casos de uso.
 
 ## Camadas e dependências
 
@@ -17,7 +17,13 @@ billing-infrastructure ──> billing-domain
 billing-rest ──> módulos de aplicação/infraestrutura
 ```
 
-As dependências de módulos implementadas são `billing-application -> billing-domain`, `billing-infrastructure -> billing-domain` e `billing-rest -> billing-application + billing-infrastructure`. O domínio não tem dependências de framework e contém os modelos de orçamento e pagamento, value objects financeiros, regras de estado e evento de pagamento confirmado. Não há casos de uso, adaptadores, recursos REST ou configuração de persistência; portas e transações serão detalhadas nas etapas correspondentes.
+As dependências de módulos implementadas são `billing-application -> billing-domain`, `billing-infrastructure -> billing-domain` e `billing-rest -> billing-application + billing-infrastructure`. O domínio não tem dependências de framework e contém modelos, value objects financeiros, regras de estado, portas de saída para repositórios e registro de evento em outbox. A aplicação contém:
+
+- `OrcamentoService`: criação a partir de snapshots de itens, consulta por UUID, aprovação/reprovação idempotentes e recusa de transições após o vencimento.
+- `PagamentoService`: início de pagamento somente para orçamento aprovado usando o total do próprio agregado, consulta e confirmação idempotente por referência externa.
+- `PagamentoConfirmadoOutboxPort`: contrato puro para registrar o evento na mesma transação lógica da confirmação; nenhuma publicação em broker ocorre nesta etapa.
+
+Os casos de uso não consultam OS, cliente ou catálogo e não alteram status de OS. Não há adaptadores de persistência/outbox, recursos REST ou configuração de banco; esses itens permanecem nas etapas próprias.
 
 ## Ownership e persistência
 
@@ -36,4 +42,4 @@ A Evolution API será avaliada como adaptador de saída de WhatsApp somente em `
 
 ## Observabilidade, segurança e transações
 
-Os detalhes de transações, logging sem credenciais/PII, configurações por ambiente e resiliência serão definidos junto das implementações de negócio e integração. A fundação atual não implementa esses comportamentos.
+Os writes da aplicação ainda não têm `@Transactional`: sem beans CDI e runtime de persistência, a anotação poderia sugerir uma transação que não existe. Os serviços continuam instanciáveis diretamente e cobertos por testes Mockito. Em T4, com adaptadores reais, serão ativados os beans CDI e as transações efetivas para garantir a atomicidade entre gravação de pagamento e outbox. Logs estruturados usam apenas identificadores de domínio, sem dados pessoais ou referências externas de pagamento.

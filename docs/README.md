@@ -2,7 +2,7 @@
 
 Índice do plano inicial do serviço de orçamentos e faturamento do Mekano.
 
-> **Estado atual:** fundação Maven/Quarkus e domínio financeiro implementados. Casos de uso, persistência, API funcional, runtime Docker e Evolution continuam planejados.
+> **Estado atual:** fundação Maven/Quarkus, domínio financeiro e casos de uso centrais implementados. Em T3, serviços e testes de aplicação existem, mas sem beans/wiring CDI ou transações efetivas; estes serão ativados junto aos adaptadores reais em T4. A aplicação REST Quarkus ainda não inicia esses casos de uso. Persistência/outbox concreta, API funcional, runtime Docker e Evolution continuam planejados.
 
 ## Navegação
 
