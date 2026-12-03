@@ -1,8 +1,8 @@
 ﻿# Mekano Billing Service API
 
-Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture; as funcionalidades de negócio seguem planejadas para etapas posteriores.
+Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture. O domínio e os casos de uso centrais estão implementados.
 
-> **Estado atual:** os quatro módulos Maven compilam e o domínio financeiro tem modelos e testes unitários puros. O `billing-rest` ainda empacota uma aplicação Quarkus mínima, sem endpoints; não existem casos de uso, persistência/migrations, API de negócio, testes de integração, runtime Docker nem integração Evolution.
+> **Estado atual:** domínio e camada de aplicação implementam criação/consulta e decisão de orçamento, início/consulta/confirmação de pagamento, idempotência e contrato de registro de evento em outbox. T3 mantém serviços Java testáveis por constructor injection e testes de aplicação, sem registro CDI nem `@Transactional`: beans/wiring CDI e transações efetivas serão ativados junto aos adaptadores reais de persistência/outbox em T4. Portanto, a aplicação REST Quarkus ainda não inicia esses casos de uso. Migrations, endpoints de negócio, testes de integração, runtime Docker e integração Evolution também não estão implementados.
 
 ## Missão e limites
 
@@ -12,7 +12,7 @@ Não é responsabilidade deste serviço manter ordens de serviço, catálogo de 
 
 ## Fundação implementada
 
-A estrutura segue Clean Architecture em quatro módulos Maven: `billing-domain`, `billing-application`, `billing-infrastructure` e `billing-rest`. As dependências entre módulos são direcionadas para dentro: application e infrastructure dependem de domain; rest depende de application e infrastructure. O módulo domain não depende de frameworks e contém modelos e regras de negócio; application, infrastructure e REST ainda não implementam funcionalidades de negócio ou persistência.
+A estrutura segue Clean Architecture em quatro módulos Maven: `billing-domain`, `billing-application`, `billing-infrastructure` e `billing-rest`. As dependências entre módulos são direcionadas para dentro: application e infrastructure dependem de domain; rest depende de application e infrastructure. O módulo domain não depende de frameworks e contém modelos, regras, portas de saída e eventos. A aplicação implementa a orquestração dos casos de uso sem consultar serviços externos nem publicar em broker; o registro do evento de confirmação é delegado ao port de outbox. Em T3 os serviços são classes Java testáveis, mas ainda não são beans CDI e não têm transações ativas; o wiring CDI e a transação efetiva aguardam os adaptadores reais de T4. Por isso, a aplicação REST Quarkus ainda não inicia esses casos de uso. Persistência, API funcional e integrações externas permanecem para etapas posteriores.
 
 | Tecnologia | Configuração atual |
 |---|---|
@@ -29,9 +29,10 @@ O sequenciamento detalhado, dependências e critérios de aceite estão em [`doc
 
 1. `start`: bootstrap e documentação desta branch.
 2. `feature/billing-foundation`: POMs, wrapper, skeleton Quarkus e CI de build (fundação implementada).
-3. Domínio implementado em `feature/billing-domain`; casos de uso, persistência/outbox, API e runtime local seguem nas etapas seguintes do plano.
-4. Documentação de aceitação e testes/gates de qualidade, incluindo cobertura-alvo de 80%.
-5. Integração de saída WhatsApp via Evolution somente na etapa final, depois do core e dos testes BDD/Postman.
+3. Domínio implementado em `feature/billing-domain`.
+4. Casos de uso implementados em `feature/billing-use-cases`; persistência/outbox concreto, API e runtime local seguem nas etapas seguintes do plano.
+5. Documentação de aceitação e testes/gates de qualidade, incluindo cobertura-alvo de 80%.
+6. Integração de saída WhatsApp via Evolution somente na etapa final, depois do core e dos testes BDD/Postman.
 
 ## Verificar o build
 
