@@ -17,7 +17,7 @@ A Fase/API `/api/v4` do Supplies também não significa Flyway V4. No Supplies, 
 | `V3__create_pagamentos.sql` | Registros e estado de pagamentos associados ao orçamento, com referências externas sem FK cross-service. |
 | `V4__create_outbox_events.sql` | Eventos a publicar de forma confiável; identidade/idempotência e estado de processamento a definir. |
 
-Os nomes e a granularidade são propostas, não arquivos existentes. Restrições, índices, auditoria, exclusão lógica, estados e regras de idempotência serão fechados com os modelos de domínio e casos de uso.
+Os nomes e a granularidade são propostas, não arquivos existentes. Os estados e as regras de transição/idempotência do domínio foram definidos em `feature/billing-domain`; restrições relacionais, índices, auditoria e exclusão lógica continuam para a etapa de persistência.
 
 ## Referências do monólito — não copiar migrations
 

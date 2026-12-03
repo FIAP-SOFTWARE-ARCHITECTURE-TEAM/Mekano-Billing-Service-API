@@ -2,7 +2,7 @@
 
 Índice do plano inicial do serviço de orçamentos e faturamento do Mekano.
 
-> **Estado desta etapa:** fundação Maven/Quarkus dos quatro módulos, wrapper e CI de build implementados. Componentes de negócio, persistência, API funcional, runtime Docker e Evolution continuam planejados.
+> **Estado atual:** fundação Maven/Quarkus e domínio financeiro implementados. Casos de uso, persistência, API funcional, runtime Docker e Evolution continuam planejados.
 
 ## Navegação
 

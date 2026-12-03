@@ -8,7 +8,7 @@ As etapas são sequenciais e cada uma é entregue em sua própria branch com PR 
 |---:|---|---|---|
 | 0 | `start` | README, `.gitignore`, índice e documentos de planejamento | Documentação coerente; status bootstrap-only explícito; links internos válidos. |
 | 1 | `feature/billing-foundation` | POM multi-módulo, wrapper/configuração base e convenções | Implementado: módulos compilam, dependências seguem a direção arquitetural e README descreve fatos verificados. |
-| 2 | `feature/billing-domain` | Modelo de orçamento/pagamento, value objects, regras, portas e eventos | Testes unitários de domínio cobrem regras e invariantes; sem dependência de framework. |
+| 2 | `feature/billing-domain` | Modelos de orçamento/pagamento, value objects, regras e eventos | Implementado: domínio puro e testes unitários cobrem regras e invariantes; portas ficam para quando houver contrato de aplicação. |
 | 3 | `feature/billing-use-cases` | Casos de uso e orquestração | Testes Mockito cobrem fluxos e falhas; transações e limites de responsabilidade definidos. |
 | 4 | `feature/billing-persistence-outbox` | Entidades, repositórios, migrations próprias e outbox | Flyway aplica do zero; persistência/idempotência e outbox testadas em banco compatível. |
 | 5 | `feature/billing-rest-api` | Recursos REST, DTOs, validação e contratos | Testes HTTP verificam fluxos e erros; OpenAPI e documentação de contratos coerentes. |
@@ -25,4 +25,8 @@ A integração de respostas recebidas por webhook fica fora do escopo atual, inc
 
 ## Situação da etapa atual
 
-`feature/billing-foundation` adiciona o parent Maven, os quatro módulos, o Maven Wrapper, o skeleton Quarkus e CI de `verify`. Não implementa domínio financeiro, persistência/migrations, API de negócio, testes funcionais, runtime Docker ou Evolution. O CI desta etapa verifica somente o build.
+`feature/billing-domain` implementa os aggregates de orçamento e pagamento, os snapshots dos itens, os value objects `Dinheiro`/`Quantidade`, os estados e transições confirmados pelo monólito e o evento puro `PagamentoConfirmadoEvent`. A aprovação e a reprovação repetidas são idempotentes. O domínio não adiciona portas sem contrato necessário e não inclui autenticação, casos de uso, persistência, REST, migrations, banco ou Evolution.
+
+### Etapa anterior — fundação
+
+`feature/billing-foundation` adicionou o parent Maven, os quatro módulos, o Maven Wrapper, o skeleton Quarkus e CI de `verify`. Naquela etapa não havia domínio financeiro, persistência/migrations, API de negócio, testes funcionais, runtime Docker ou Evolution. O CI daquela etapa verificava somente o build.
