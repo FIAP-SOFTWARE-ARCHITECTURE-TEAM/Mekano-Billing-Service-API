@@ -62,7 +62,7 @@ O sequenciamento detalhado, dependências e critérios de aceite estão em [`doc
 
 ## Verificar o build
 
-Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, copie `.env.example` para `.env`, defina uma senha local e execute `docker compose up -d --build`; instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md).
+Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, primeiro copie `.env.example` para `.env` e forneça a chave pública confiável do emissor JWT no caminho configurado em `BILLING_JWT_PUBLIC_KEY_FILE` (padrão `./secrets/billing-public-key.pem`); o arquivo precisa existir no host. Só então execute `docker compose up -d --build`. O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local e podem ser sobrescritos no `.env`. O arquivo `.env` e a chave JWT são requisitos para subir a API; a chave pública confiável também é necessária para validar os JWTs usados na autenticação. Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md).
 
 O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose down -v` apaga permanentemente o volume local próprio do Billing; não deve ser executado contra recursos compartilhados ou ambientes externos.
 

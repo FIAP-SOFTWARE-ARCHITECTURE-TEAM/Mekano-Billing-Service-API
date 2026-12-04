@@ -2,7 +2,7 @@
 
 ## Pré-requisitos e configuração
 
-Requer Java 17 para Maven e Docker Desktop/Engine para Compose e testes DevServices. Copie `.env.example` para `.env` e defina uma senha exclusiva de desenvolvimento em `BILLING_DB_PASSWORD`. O arquivo exemplo não contém segredo. As variáveis controlam database/user/password e as portas locais: API 8083, PostgreSQL 5435.
+Requer Java 17 para Maven e Docker Desktop/Engine para Compose e testes DevServices. Antes de iniciar o Compose, copie `.env.example` para `.env` e forneça a chave pública confiável do emissor JWT no caminho definido por `BILLING_JWT_PUBLIC_KEY_FILE` (padrão `./secrets/billing-public-key.pem`). Esse arquivo precisa existir no host: sem `.env` e sem a chave, o Compose não inicia a API. O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local e podem ser sobrescritos no `.env`; as portas locais também podem ser ajustadas ali (API 8083, PostgreSQL 5435).
 
 ## Subir e verificar
 
@@ -18,7 +18,7 @@ Para build/teste sem Compose, execute `.\mvnw.cmd -B -ntp verify` no Windows ou 
 
 ## JWT para operações de pagamento
 
-Todos os recursos de `/api/v4/pagamentos` exigem autenticação. Para executar localmente, obtenha do emissor confiável a chave pública correspondente aos JWTs aceitos e salve-a em `secrets/billing-public-key.pem` (ou informe outro caminho host em `BILLING_JWT_PUBLIC_KEY_FILE` no `.env`, copiado de `.env.example`). O Compose monta esse arquivo como somente leitura em `/run/secrets/billing-public-key.pem` e configura o Quarkus para validar a assinatura usando esse caminho. O diretório `secrets/` já é ignorado pelo Git: não versione nem compartilhe a chave, tokens ou credenciais. O token precisa ser emitido pelo emissor confiável e conter uma das roles esperadas (`admin` ou `financeiro`); o Billing não cria identidade nem token de teste. A configuração local aceita arquivo, não URL. Aprovação/reprovação de orçamento permanece pública por UUID conforme decisão legada D20.
+Todos os recursos de `/api/v4/pagamentos` exigem autenticação. A chave pública confiável é requisito para subir a API e validar os JWTs aceitos. Obtenha-a do emissor confiável e salve-a em `./secrets/billing-public-key.pem` (caminho padrão), ou configure outro caminho host em `BILLING_JWT_PUBLIC_KEY_FILE` no `.env`. O Compose monta esse arquivo como somente leitura em `/run/secrets/billing-public-key.pem` e configura o Quarkus para validar a assinatura usando esse caminho. O diretório `secrets/` já é ignorado pelo Git: não versione nem compartilhe a chave, tokens ou credenciais. O token precisa ser emitido pelo emissor confiável e conter uma das roles esperadas (`admin` ou `financeiro`); o Billing não cria identidade nem token de teste. A configuração local aceita arquivo, não URL. Aprovação/reprovação de orçamento permanece pública por UUID conforme decisão legada D20.
 
 ## Reset local
 
@@ -29,4 +29,4 @@ docker compose down -v
 docker compose up -d --build
 ```
 
-Não executar contra containers, volumes ou serviços compartilhados/externos.
+O comando para subir novamente pressupõe que `.env` e o arquivo da chave pública confiável já estejam configurados conforme as instruções acima. Não executar contra containers, volumes ou serviços compartilhados/externos.

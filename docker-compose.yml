@@ -3,8 +3,8 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: ${BILLING_DB_NAME:-mekano_billing}
-      POSTGRES_USER: ${BILLING_DB_USER:?Set BILLING_DB_USER in .env}
-      POSTGRES_PASSWORD: ${BILLING_DB_PASSWORD:?Set BILLING_DB_PASSWORD in .env}
+      POSTGRES_USER: ${BILLING_DB_USER:-mekano}
+      POSTGRES_PASSWORD: ${BILLING_DB_PASSWORD:-mekano}
     ports:
       - "${BILLING_DB_PORT:-5435}:5432"
     volumes:
@@ -25,8 +25,8 @@ services:
     environment:
       QUARKUS_PROFILE: prod
       BILLING_DB_URL: jdbc:postgresql://billing-db:5432/${BILLING_DB_NAME:-mekano_billing}
-      BILLING_DB_USER: ${BILLING_DB_USER:?Set BILLING_DB_USER in .env}
-      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?Set BILLING_DB_PASSWORD in .env}
+      BILLING_DB_USER: ${BILLING_DB_USER:-mekano}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:-mekano}
       MP_JWT_VERIFY_PUBLICKEY_LOCATION: file:/run/secrets/billing-public-key.pem
       QUARKUS_HTTP_PORT: 8083
     ports:
