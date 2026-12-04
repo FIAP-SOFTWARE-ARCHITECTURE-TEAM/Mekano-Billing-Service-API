@@ -4,7 +4,6 @@ import com.fiap.mekano.billing.application.service.pagamento.PagamentoService;
 import com.fiap.mekano.billing.rest.api.dto.ConfirmarPagamentoRequest;
 import com.fiap.mekano.billing.rest.api.dto.IniciarPagamentoRequest;
 import com.fiap.mekano.billing.rest.api.dto.PagamentoResponse;
-import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -22,8 +21,9 @@ import jakarta.ws.rs.core.UriInfo;
 
 import java.util.UUID;
 
+// Referência legada: confirmar pagamento usava admin/financeiro (OrdemDeServicoResource.confirmarPagamento;
+// AGENTS.md registra a mesma política para PaymentResource). Apenas referência, sem identidade ou enforcement.
 @RequestScoped
-@RolesAllowed({"admin", "financeiro"})
 @Path("/pagamentos")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)

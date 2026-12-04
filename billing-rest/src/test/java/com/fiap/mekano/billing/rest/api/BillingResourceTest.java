@@ -1,7 +1,6 @@
 package com.fiap.mekano.billing.rest.api;
 
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
 import jakarta.inject.Inject;
 import jakarta.transaction.RollbackException;
@@ -148,22 +147,7 @@ class BillingResourceTest {
     }
 
     @Test
-    void pagamentosExigemPapelFinanceiroEComIdentidadeAutenticadaPersistemComOutbox() throws Exception {
-        given().when().get(PAGAMENTOS + "/" + UUID.randomUUID())
-                .then().statusCode(401);
-
-        String orcamentoUuid = criarOrcamento(null);
-        given().contentType(ContentType.JSON)
-                .body("""
-                        {"orcamentoUuid":"%s"}
-                        """.formatted(orcamentoUuid))
-                .when().post(PAGAMENTOS)
-                .then().statusCode(401);
-    }
-
-    @Test
-    @TestSecurity(user = "billing-test", roles = {"financeiro"}, authorizationEnabled = true)
-    void iniciaConsultaConfirmaEReexecutaPagamentoIdempotentemente() throws Exception {
+    void fluxoCompletoDePagamentoFuncionaSemCredenciaisERegistraOutbox() throws Exception {
         String orcamentoUuid = criarOrcamento(null);
         given().when().post(ORCAMENTOS + "/" + orcamentoUuid + "/aprovar")
                 .then().statusCode(200);
@@ -213,34 +197,6 @@ class BillingResourceTest {
     }
 
     @Test
-    @TestSecurity(user = "billing-test", roles = {"user"}, authorizationEnabled = true)
-    void pagamentoEhNegadoParaIdentidadeSemPapelFinanceiro() {
-        String orcamentoUuid = criarOrcamento(null);
-        given().when().get(PAGAMENTOS + "/" + UUID.randomUUID())
-                .then().statusCode(403);
-        given().contentType(ContentType.JSON)
-                .body("""
-                        {"orcamentoUuid":"%s"}
-                        """.formatted(orcamentoUuid))
-                .when().post(PAGAMENTOS)
-                .then().statusCode(403);
-        given().contentType(ContentType.JSON)
-                .body("""
-                        {"referenciaExterna":"manual-ref"}
-                        """)
-                .when().post(PAGAMENTOS + "/" + UUID.randomUUID() + "/confirmar")
-                .then().statusCode(403);
-    }
-
-    @Test
-    @TestSecurity(user = "billing-test", roles = {"admin"}, authorizationEnabled = true)
-    void papelAdminTambemPodeAcessarLeituraFinanceira() {
-        given().when().get(PAGAMENTOS + "/" + UUID.randomUUID())
-                .then().statusCode(404);
-    }
-
-    @Test
-    @TestSecurity(user = "billing-test", roles = {"financeiro"}, authorizationEnabled = true)
     void confirmarRejeitaBodyNuloOuAusenteComBadRequest() {
         String confirmar = PAGAMENTOS + "/" + UUID.randomUUID() + "/confirmar";
         given().contentType(ContentType.JSON).body("null")
@@ -252,7 +208,6 @@ class BillingResourceTest {
     }
 
     @Test
-    @TestSecurity(user = "billing-test", roles = {"financeiro"}, authorizationEnabled = true)
     void iniciarPagamentoParaOrcamentoPendenteRetorna409() {
         String orcamentoUuid = criarOrcamento(null);
         given().contentType(ContentType.JSON)

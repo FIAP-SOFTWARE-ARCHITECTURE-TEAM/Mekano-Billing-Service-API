@@ -24,6 +24,8 @@ import jakarta.ws.rs.core.UriInfo;
 
 import java.util.UUID;
 
+// Referência legada: GET permitia admin/atendente/mecanico/cliente; aprovar/reprovar eram públicos por UUID.
+// A criação do Billing não tinha equivalente legado. É apenas referência, sem enforcement neste estágio.
 @RequestScoped
 @Path("/orcamentos")
 @Consumes(MediaType.APPLICATION_JSON)

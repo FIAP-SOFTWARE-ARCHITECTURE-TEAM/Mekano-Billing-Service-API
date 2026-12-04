@@ -21,11 +21,11 @@ T4–T6 foram implementadas sem alterar `main`, sem commit/push e sem introduzir
 
 ## Estado entregue em T4–T6
 
-O schema Flyway do Billing inicia em V1 e contém `orcamentos`, `itens_orcamento`, `pagamentos` e `outbox_events` até V4. Os adapters implementam os ports de orçamento, pagamento e outbox; os services agora são beans CDI e transacionam escritas. REST usa `/api/v4`, DTOs e `application/problem+json`; aprovar/reprovar são públicos por UUID, enquanto operações financeiras exigem papel `admin` ou `financeiro`. Compose tem somente API Billing e PostgreSQL 16 próprio.
+O schema Flyway do Billing inicia em V1 e contém `orcamentos`, `itens_orcamento`, `pagamentos` e `outbox_events` até V4. Os adapters implementam os ports de orçamento, pagamento e outbox; os services agora são beans CDI e transacionam escritas. REST usa `/api/v4`, DTOs e `application/problem+json`; todos os endpoints estão públicos neste estágio, sem serviço de identidade ou enforcement de autenticação/autorização. Compose tem somente API Billing e PostgreSQL 16 próprio.
 
-## Autenticação pendente de contrato externo
+## Autenticação ainda não implementada
 
-Os microsserviços irmãos não apresentam configuração ativa de chave/emissor que possa ser reutilizada pelo Billing. Os endpoints de pagamento usam `@RolesAllowed({"admin", "financeiro"})` e SmallRye JWT e não aceitam chamadas anônimas nem JWT sem papel autorizado. O consumidor/ambiente deve fornecer chave pública confiável em `mp.jwt.verify.publickey.location` (`MP_JWT_VERIFY_PUBLICKEY_LOCATION`); não há usuário, token ou identity fake versionado. Os testes HTTP simulam identidade e papéis exclusivamente com `@TestSecurity`. A confirmação é lançamento manual autorizado de referência/estado; não confirma nem valida uma transação por integração com gateway.
+Os microsserviços irmãos não fornecem serviço de identidade/JWT para o Billing. Como referência legada, o GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID; a criação atual do Billing não tinha equivalente legado. A confirmação de pagamento usava `admin`/`financeiro` em `OrdemDeServicoResource.confirmarPagamento` (AGENTS.md registra a mesma política para `PagamentoResource`). Esses papéis são apenas documentais e não são aplicados. A confirmação atual é lançamento manual de referência/estado; não confirma nem valida transação por integração com gateway.
 
 ## Etapas anteriores
 

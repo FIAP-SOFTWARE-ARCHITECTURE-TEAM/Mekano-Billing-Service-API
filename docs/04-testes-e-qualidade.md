@@ -5,7 +5,7 @@
 - **Domínio:** JUnit 5 puro cobre invariantes, regras, estados e value objects.
 - **Application:** Mockito testa ports, fluxos, erros e idempotência.
 - **Infrastructure:** `@QuarkusTest` valida Flyway V1–V4 desde banco vazio, mapeamento JPA, consultas, constraints/UUID e repositórios usando PostgreSQL 16 DevServices.
-- **REST:** RestAssured cobre criação/consulta/aprovação, validação de limites financeiros e body nulo/ausente, Problem Details, 404/409/422, replay, papéis `admin`/`financeiro` autorizados e identidade sem papel negada, confirmação manual e persistência de evento outbox. Testes usam `@TestSecurity`; isso não configura credenciais de runtime.
+- **REST:** RestAssured cobre criação/consulta/aprovação, validação de limites financeiros e body nulo/ausente, Problem Details, 404/409/422, replay, fluxo completo de pagamento sem credenciais, confirmação manual e persistência de evento outbox. Todos os endpoints estão públicos neste estágio; papéis legados documentados são apenas referência.
 - **Atomicidade:** teste de integração força rollback da confirmação e verifica que pagamento e outbox não foram gravados.
 - **Concorrência:** teste REST/integration dispara inícios e confirmações concorrentes contra PostgreSQL e verifica um pagamento por orçamento e um único evento de confirmação.
 

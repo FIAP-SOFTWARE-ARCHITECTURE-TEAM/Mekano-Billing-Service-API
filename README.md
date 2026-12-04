@@ -2,7 +2,7 @@
 
 Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture. O domínio e os casos de uso centrais estão implementados.
 
-> **Estado atual:** T4–T6 estão implementadas nesta branch única `feature/entities-resources-databases`: persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose. A confirmação de pagamento é um registro manual autorizado, não uma verificação automática por gateway. O evento fica no outbox como JSON persistente; não há broker, webhook ou atualização do status da OS. Pagamentos exigem JWT validado e papel `admin` ou `financeiro`; a chave pública e o contrato do emissor precisam ser fornecidos pelo ambiente consumidor — não há usuário/identity de desenvolvimento embutido. BDD/Postman, Sonar/gate de cobertura e Evolution permanecem pendentes (T7–T9).
+> **Estado atual:** T4–T6 estão implementadas nesta branch única `feature/entities-resources-databases`: persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose. A confirmação de pagamento é um registro manual, não uma verificação automática por gateway. O evento fica no outbox como JSON persistente; não há broker, webhook ou atualização do status da OS. Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Os papéis legados descritos abaixo são apenas referência. BDD/Postman, Sonar/gate de cobertura e Evolution permanecem pendentes (T7–T9).
 
 ## Missão e limites
 
@@ -37,15 +37,15 @@ Base local: `http://localhost:8083/api/v4`.
 
 | Método | Rota | Acesso |
 |---|---|---|
-| `POST` | `/orcamentos` | Público |
-| `GET` | `/orcamentos/{uuid}` | Público |
-| `POST` | `/orcamentos/{uuid}/aprovar` | Público por UUID (D20) |
-| `POST` | `/orcamentos/{uuid}/reprovar` | Público por UUID (D20) |
-| `POST` | `/pagamentos` | Papéis `admin` ou `financeiro` |
-| `GET` | `/pagamentos/{uuid}` | Papéis `admin` ou `financeiro` |
-| `POST` | `/pagamentos/{uuid}/confirmar` | Papéis `admin` ou `financeiro`; registro manual |
+| `POST` | `/orcamentos` | Público neste estágio |
+| `GET` | `/orcamentos/{uuid}` | Público neste estágio |
+| `POST` | `/orcamentos/{uuid}/aprovar` | Público neste estágio, por UUID |
+| `POST` | `/orcamentos/{uuid}/reprovar` | Público neste estágio, por UUID |
+| `POST` | `/pagamentos` | Público neste estágio |
+| `GET` | `/pagamentos/{uuid}` | Público neste estágio |
+| `POST` | `/pagamentos/{uuid}/confirmar` | Público neste estágio; registro manual |
 
-Erros de domínio e validação retornam `application/problem+json`. A chave pública JWT é fornecida pelo ambiente, não incluída no repositório. Ver [arquitetura](docs/01-arquitetura.md) e [operação](docs/06-operacao-local.md) para a decisão de segurança.
+Erros de domínio e validação retornam `application/problem+json`. Como referência do monólito, o GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID, e a criação atual do Billing não tinha equivalente legado. A confirmação de pagamento seguia `admin`/`financeiro` no `OrdemDeServicoResource.confirmarPagamento` (AGENTS.md registra a mesma política para `PagamentoResource`). Esses papéis são apenas contexto histórico: não são aplicados pelo Billing. Ver [arquitetura](docs/01-arquitetura.md) e [operação](docs/06-operacao-local.md).
 
 ## Roadmap
 
@@ -62,7 +62,7 @@ O sequenciamento detalhado, dependências e critérios de aceite estão em [`doc
 
 ## Verificar o build
 
-Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, primeiro copie `.env.example` para `.env` e forneça a chave pública confiável do emissor JWT no caminho configurado em `BILLING_JWT_PUBLIC_KEY_FILE` (padrão `./secrets/billing-public-key.pem`); o arquivo precisa existir no host. Só então execute `docker compose up -d --build`. O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local e podem ser sobrescritos no `.env`. O arquivo `.env` e a chave JWT são requisitos para subir a API; a chave pública confiável também é necessária para validar os JWTs usados na autenticação. Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md).
+Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, execute `docker compose up -d --build`; `.env` é opcional e serve apenas para customizar banco e portas. O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local. A API não exige autenticação neste estágio. Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md).
 
 O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose down -v` apaga permanentemente o volume local próprio do Billing; não deve ser executado contra recursos compartilhados ou ambientes externos.
 
