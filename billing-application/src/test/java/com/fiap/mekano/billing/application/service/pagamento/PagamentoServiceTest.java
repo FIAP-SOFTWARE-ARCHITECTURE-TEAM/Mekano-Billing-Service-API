@@ -55,7 +55,7 @@ class PagamentoServiceTest {
     @Test
     void iniciaPagamentoApenasParaOrcamentoAprovadoPeloTotalDoSnapshot() {
         Orcamento aprovado = orcamento(StatusOrcamento.APROVADO);
-        when(orcamentoRepository.findByUuid(aprovado.getUuid())).thenReturn(Optional.of(aprovado));
+        when(orcamentoRepository.findByUuidForUpdate(aprovado.getUuid())).thenReturn(Optional.of(aprovado));
         when(pagamentoRepository.findByOrcamentoUuid(aprovado.getUuid())).thenReturn(Optional.empty());
         when(pagamentoRepository.save(any(Pagamento.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -64,7 +64,7 @@ class PagamentoServiceTest {
         assertEquals(aprovado.getUuid(), pagamento.getOrcamentoUuid());
         assertEquals(new BigDecimal("25.00"), pagamento.getValor().valor());
         assertEquals(StatusPagamento.AGUARDANDO_PAGAMENTO, pagamento.getStatus());
-        verify(orcamentoRepository).findByUuid(aprovado.getUuid());
+        verify(orcamentoRepository).findByUuidForUpdate(aprovado.getUuid());
         verify(pagamentoRepository).findByOrcamentoUuid(aprovado.getUuid());
         verify(pagamentoRepository).save(any(Pagamento.class));
         verifyNoMoreInteractions(orcamentoRepository, pagamentoRepository, outboxPort);
@@ -73,7 +73,7 @@ class PagamentoServiceTest {
     @Test
     void recusaInicioParaOrcamentoNaoAprovadoEOrcamentoAusente() {
         Orcamento pendente = orcamento(StatusOrcamento.PENDENTE);
-        when(orcamentoRepository.findByUuid(pendente.getUuid())).thenReturn(Optional.of(pendente));
+        when(orcamentoRepository.findByUuidForUpdate(pendente.getUuid())).thenReturn(Optional.of(pendente));
 
         DomainException naoAprovado = assertThrows(
                 DomainException.class,
@@ -83,11 +83,11 @@ class PagamentoServiceTest {
         verify(pagamentoRepository, never()).save(any());
 
         UUID inexistente = UUID.randomUUID();
-        when(orcamentoRepository.findByUuid(inexistente)).thenReturn(Optional.empty());
+        when(orcamentoRepository.findByUuidForUpdate(inexistente)).thenReturn(Optional.empty());
         DomainException ausente = assertThrows(DomainException.class, () -> service.iniciar(inexistente));
         assertEquals(404, ausente.getStatus());
-        verify(orcamentoRepository).findByUuid(pendente.getUuid());
-        verify(orcamentoRepository).findByUuid(inexistente);
+        verify(orcamentoRepository).findByUuidForUpdate(pendente.getUuid());
+        verify(orcamentoRepository).findByUuidForUpdate(inexistente);
         verifyNoMoreInteractions(orcamentoRepository, pagamentoRepository, outboxPort);
     }
 
@@ -95,12 +95,12 @@ class PagamentoServiceTest {
     void inicioRepetidoRetornaPagamentoExistenteSemCriarOutro() {
         Orcamento aprovado = orcamento(StatusOrcamento.APROVADO);
         Pagamento existente = Pagamento.criar(aprovado.getUuid(), aprovado.getValorTotal());
-        when(orcamentoRepository.findByUuid(aprovado.getUuid())).thenReturn(Optional.of(aprovado));
+        when(orcamentoRepository.findByUuidForUpdate(aprovado.getUuid())).thenReturn(Optional.of(aprovado));
         when(pagamentoRepository.findByOrcamentoUuid(aprovado.getUuid())).thenReturn(Optional.of(existente));
 
         assertSame(existente, service.iniciar(aprovado.getUuid()));
 
-        verify(orcamentoRepository).findByUuid(aprovado.getUuid());
+        verify(orcamentoRepository).findByUuidForUpdate(aprovado.getUuid());
         verify(pagamentoRepository).findByOrcamentoUuid(aprovado.getUuid());
         verify(pagamentoRepository, never()).save(any());
         verifyNoMoreInteractions(orcamentoRepository, pagamentoRepository, outboxPort);
@@ -132,11 +132,11 @@ class PagamentoServiceTest {
                 LocalDateTime.now().minusMinutes(5),
                 LocalDateTime.now().minusMinutes(1)
         );
-        when(pagamentoRepository.findByUuid(confirmado.getUuid())).thenReturn(Optional.of(confirmado));
+        when(pagamentoRepository.findByUuidForUpdate(confirmado.getUuid())).thenReturn(Optional.of(confirmado));
 
         assertSame(confirmado, service.confirmar(confirmado.getUuid(), " ref-123 "));
 
-        verify(pagamentoRepository).findByUuid(confirmado.getUuid());
+        verify(pagamentoRepository).findByUuidForUpdate(confirmado.getUuid());
         verify(pagamentoRepository, never()).save(any());
         verifyNoMoreInteractions(pagamentoRepository, outboxPort, orcamentoRepository);
     }
@@ -161,8 +161,8 @@ class PagamentoServiceTest {
                 LocalDateTime.now(),
                 null
         );
-        when(pagamentoRepository.findByUuid(confirmado.getUuid())).thenReturn(Optional.of(confirmado));
-        when(pagamentoRepository.findByUuid(cancelado.getUuid())).thenReturn(Optional.of(cancelado));
+        when(pagamentoRepository.findByUuidForUpdate(confirmado.getUuid())).thenReturn(Optional.of(confirmado));
+        when(pagamentoRepository.findByUuidForUpdate(cancelado.getUuid())).thenReturn(Optional.of(cancelado));
 
         DomainException referencia = assertThrows(
                 DomainException.class,
@@ -175,8 +175,8 @@ class PagamentoServiceTest {
 
         assertEquals(409, referencia.getStatus());
         assertEquals(409, estado.getStatus());
-        verify(pagamentoRepository).findByUuid(confirmado.getUuid());
-        verify(pagamentoRepository).findByUuid(cancelado.getUuid());
+        verify(pagamentoRepository).findByUuidForUpdate(confirmado.getUuid());
+        verify(pagamentoRepository).findByUuidForUpdate(cancelado.getUuid());
         verify(pagamentoRepository, never()).save(any());
         verifyNoMoreInteractions(pagamentoRepository, outboxPort, orcamentoRepository);
     }
@@ -184,7 +184,7 @@ class PagamentoServiceTest {
     @Test
     void confirmacaoAusenteRetorna404() {
         UUID inexistente = UUID.randomUUID();
-        when(pagamentoRepository.findByUuid(inexistente)).thenReturn(Optional.empty());
+        when(pagamentoRepository.findByUuidForUpdate(inexistente)).thenReturn(Optional.empty());
 
         DomainException exception = assertThrows(
                 DomainException.class,
@@ -192,7 +192,7 @@ class PagamentoServiceTest {
         );
 
         assertEquals(404, exception.getStatus());
-        verify(pagamentoRepository).findByUuid(inexistente);
+        verify(pagamentoRepository).findByUuidForUpdate(inexistente);
         verifyNoMoreInteractions(pagamentoRepository, outboxPort, orcamentoRepository);
     }
 
@@ -200,18 +200,18 @@ class PagamentoServiceTest {
     void persisteConfirmacaoEPropagaFalhaAoRegistrarOutbox() {
         Pagamento pagamento = Pagamento.criar(UUID.randomUUID(), Dinheiro.de(BigDecimal.TEN));
         RuntimeException falhaOutbox = new RuntimeException("outbox indisponível");
-        when(pagamentoRepository.findByUuid(pagamento.getUuid())).thenReturn(Optional.of(pagamento));
+        when(pagamentoRepository.findByUuidForUpdate(pagamento.getUuid())).thenReturn(Optional.of(pagamento));
         when(pagamentoRepository.save(pagamento)).thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.doThrow(falhaOutbox).when(outboxPort).registrar(any(PagamentoConfirmadoEvent.class));
 
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
-                () -> service.confirmar(pagamento.getUuid(), "gateway-tx-1")
+                () -> service.confirmar(pagamento.getUuid(), "manual-ref-1")
         );
 
         assertSame(falhaOutbox, exception);
         assertEquals(StatusPagamento.CONFIRMADO, pagamento.getStatus());
-        verify(pagamentoRepository).findByUuid(pagamento.getUuid());
+        verify(pagamentoRepository).findByUuidForUpdate(pagamento.getUuid());
         verify(pagamentoRepository).save(pagamento);
         verify(outboxPort).registrar(any(PagamentoConfirmadoEvent.class));
         verifyNoMoreInteractions(pagamentoRepository, outboxPort, orcamentoRepository);
@@ -220,14 +220,14 @@ class PagamentoServiceTest {
     @Test
     void confirmacaoBemSucedidaRegistraEventoUmaVez() {
         Pagamento pagamento = Pagamento.criar(UUID.randomUUID(), Dinheiro.de(BigDecimal.TEN));
-        when(pagamentoRepository.findByUuid(pagamento.getUuid())).thenReturn(Optional.of(pagamento));
+        when(pagamentoRepository.findByUuidForUpdate(pagamento.getUuid())).thenReturn(Optional.of(pagamento));
         when(pagamentoRepository.save(pagamento)).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Pagamento confirmado = service.confirmar(pagamento.getUuid(), " gateway-tx-2 ");
+        Pagamento confirmado = service.confirmar(pagamento.getUuid(), " manual-ref-2 ");
 
         assertEquals(StatusPagamento.CONFIRMADO, confirmado.getStatus());
-        assertEquals("gateway-tx-2", confirmado.getReferenciaExterna());
-        verify(pagamentoRepository).findByUuid(pagamento.getUuid());
+        assertEquals("manual-ref-2", confirmado.getReferenciaExterna());
+        verify(pagamentoRepository).findByUuidForUpdate(pagamento.getUuid());
         verify(pagamentoRepository).save(pagamento);
         verify(outboxPort).registrar(any(PagamentoConfirmadoEvent.class));
         verifyNoMoreInteractions(pagamentoRepository, outboxPort, orcamentoRepository);

@@ -11,5 +11,7 @@ public interface PagamentoRepositoryPort {
 
     Optional<Pagamento> findByUuid(UUID uuid);
 
+    Optional<Pagamento> findByUuidForUpdate(UUID uuid);
+
     Optional<Pagamento> findByOrcamentoUuid(UUID orcamentoUuid);
 }

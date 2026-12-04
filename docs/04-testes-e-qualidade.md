@@ -1,25 +1,22 @@
-﻿# Testes e qualidade — estratégia planejada
+# Testes e qualidade
 
-> Há um workflow de build que executa `./mvnw -B -ntp verify`. Ainda não há testes de comportamento do Billing, relatórios de cobertura ou gates adicionais. Esta estratégia será ampliada nas etapas do [plano](02-plano-de-tarefas.md).
+## Cobertura implementada
 
-## Pirâmide prevista
+- **Domínio:** JUnit 5 puro cobre invariantes, regras, estados e value objects.
+- **Application:** Mockito testa ports, fluxos, erros e idempotência.
+- **Infrastructure:** `@QuarkusTest` valida Flyway V1–V4 desde banco vazio, mapeamento JPA, consultas, constraints/UUID e repositórios usando PostgreSQL 16 DevServices.
+- **REST:** RestAssured cobre criação/consulta/aprovação, validação de limites financeiros e body nulo/ausente, Problem Details, 404/409/422, replay, papéis `admin`/`financeiro` autorizados e identidade sem papel negada, confirmação manual e persistência de evento outbox. Testes usam `@TestSecurity`; isso não configura credenciais de runtime.
+- **Atomicidade:** teste de integração força rollback da confirmação e verifica que pagamento e outbox não foram gravados.
+- **Concorrência:** teste REST/integration dispara inícios e confirmações concorrentes contra PostgreSQL e verifica um pagamento por orçamento e um único evento de confirmação.
 
-- **Domínio:** JUnit 5, regras/invariantes, transições e value objects sem Quarkus.
-- **Application:** Mockito para portas, casos de uso, erros e idempotência de operações.
-- **Infrastructure:** testes de repositórios/migrations com PostgreSQL compatível e validação de persistência/outbox.
-- **REST:** RestAssured para contratos, validação, códigos de erro e autorização quando definida.
-- **Aceitação:** cenários BDD/Postman após o core e o runtime local existirem; registrar pré-requisitos e resultado reproduzível.
-- **Evolution (fase final):** teste de contrato do adaptador HTTP sem credenciais reais nem dependência de WhatsApp real na suíte normal.
+Execute `.\mvnw.cmd -B -ntp verify` (Windows) ou `./mvnw -B -ntp verify` (Linux/macOS). Os testes de integração precisam de Docker disponível para Quarkus DevServices/PostgreSQL 16.
 
-## Gates planejados
+## Ainda pendente (T7/T8/T9)
 
-A branch `feature/billing-quality-gates` deve ampliar o CI atual para executar a suíte de testes, gerar relatório de cobertura e aplicar mínimo de 80%. Os testes BDD/Postman do fluxo de core devem estar prontos e verdes antes de começar `feature/billing-evolution-whatsapp`.
+Não há coleção Postman nem cenários BDD concluídos. O workflow CI atual não é declarado como gate de cobertura e nenhum mínimo de 80% está configurado. Sonar/relatório/gates devem ser entregues em T8. Testes do adaptador Evolution pertencem a T9, que permanece bloqueada até T7/T8 e não tem implementação nesta branch.
 
-Cobertura deve ser medida sobre o código de produção relevante, com exclusões justificadas e explícitas; percentual sem relatório não satisfaz o aceite. O workflow atual verifica somente o build — ver [estado do workflow](../.github/workflows/README.md).
+## Princípios
 
-## Princípios de validação
-
-- Testar regras e fluxos que representem comportamento, não getters triviais.
-- Testar migrations desde banco vazio e transições de estado inválidas/duplicadas.
-- Não depender de credenciais, endpoints externos ou telefone real em testes automatizados.
-- Não declarar gates aprovados até haver execução registrada no CI implementado.
+- Não usar credenciais ou endpoints externos reais na suíte.
+- Não registrar sucesso falso em caso de falha inesperada; somente exceções de domínio e validação têm resposta RFC 7807 própria.
+- Não marcar gates como aprovados sem execução registrada.

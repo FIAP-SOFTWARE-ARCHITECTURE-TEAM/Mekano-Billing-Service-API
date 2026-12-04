@@ -10,15 +10,20 @@ import com.fiap.mekano.billing.domain.port.out.OrcamentoRepositoryPort;
 import com.fiap.mekano.billing.domain.port.out.PagamentoConfirmadoOutboxPort;
 import com.fiap.mekano.billing.domain.port.out.PagamentoRepositoryPort;
 import io.quarkus.logging.Log;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 
 import java.util.UUID;
 
+@ApplicationScoped
 public class PagamentoService {
 
     private final OrcamentoRepositoryPort orcamentoRepository;
     private final PagamentoRepositoryPort pagamentoRepository;
     private final PagamentoConfirmadoOutboxPort outboxPort;
 
+    @Inject
     public PagamentoService(OrcamentoRepositoryPort orcamentoRepository,
                             PagamentoRepositoryPort pagamentoRepository,
                             PagamentoConfirmadoOutboxPort outboxPort) {
@@ -27,9 +32,10 @@ public class PagamentoService {
         this.outboxPort = outboxPort;
     }
 
+    @Transactional
     public Pagamento iniciar(UUID orcamentoUuid) {
         Log.infof("Iniciando pagamento: orcamentoUuid=%s", orcamentoUuid);
-        Orcamento orcamento = orcamentoRepository.findByUuid(orcamentoUuid)
+        Orcamento orcamento = orcamentoRepository.findByUuidForUpdate(orcamentoUuid)
                 .orElseThrow(() -> {
                     Log.warnf("Orçamento não encontrado para pagamento: orcamentoUuid=%s", orcamentoUuid);
                     return new DomainException(404, "orçamento não encontrado: " + orcamentoUuid);
@@ -60,9 +66,14 @@ public class PagamentoService {
         return salvo;
     }
 
+    @Transactional
     public Pagamento confirmar(UUID pagamentoUuid, String referenciaExterna) {
         Log.infof("Confirmando pagamento: pagamentoUuid=%s", pagamentoUuid);
-        Pagamento pagamento = buscarObrigatorio(pagamentoUuid);
+        Pagamento pagamento = pagamentoRepository.findByUuidForUpdate(pagamentoUuid)
+                .orElseThrow(() -> {
+                    Log.warnf("Pagamento não encontrado: pagamentoUuid=%s", pagamentoUuid);
+                    return new DomainException(404, "pagamento não encontrado: " + pagamentoUuid);
+                });
         String referenciaNormalizada = normalizarReferencia(pagamentoUuid, referenciaExterna);
 
         if (pagamento.getStatus() == StatusPagamento.CONFIRMADO) {

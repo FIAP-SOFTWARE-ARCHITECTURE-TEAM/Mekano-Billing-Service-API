@@ -33,4 +33,28 @@ class DinheiroQuantidadeTest {
 
         assertEquals(new BigDecimal("59.85"), subtotal.valor());
     }
+
+    @Test
+    @DisplayName("dinheiro normaliza escala e aceita o limite NUMERIC(19,2)")
+    void normalizaEscalaEPermiteLimiteNumerico() {
+        assertEquals(new BigDecimal("12.30"), Dinheiro.de(new BigDecimal("12.3")).valor());
+        assertEquals(new BigDecimal("99999999999999999.99"),
+                Dinheiro.de(new BigDecimal("99999999999999999.99")).valor());
+    }
+
+    @Test
+    @DisplayName("dinheiro rejeita escala não representável e precisão acima do limite")
+    void rejeitaEscalaEPrecisaoNaoRepresentaveis() {
+        assertThrows(DomainException.class, () -> Dinheiro.de(new BigDecimal("1.001")));
+        assertThrows(DomainException.class, () -> Dinheiro.de(new BigDecimal("100000000000000000.00")));
+    }
+
+    @Test
+    @DisplayName("multiplicação e soma rejeitam totais acima de NUMERIC(19,2)")
+    void rejeitaOverflowEmOperacoesMonetarias() {
+        Dinheiro limite = Dinheiro.de(new BigDecimal("99999999999999999.99"));
+
+        assertThrows(DomainException.class, () -> limite.multiplicar(new Quantidade(2)));
+        assertThrows(DomainException.class, () -> limite.somar(Dinheiro.de(new BigDecimal("0.01"))));
+    }
 }

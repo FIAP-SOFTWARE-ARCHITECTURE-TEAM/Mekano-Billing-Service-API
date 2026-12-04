@@ -10,4 +10,6 @@ public interface OrcamentoRepositoryPort {
     Orcamento save(Orcamento orcamento);
 
     Optional<Orcamento> findByUuid(UUID uuid);
+
+    Optional<Orcamento> findByUuidForUpdate(UUID uuid);
 }
