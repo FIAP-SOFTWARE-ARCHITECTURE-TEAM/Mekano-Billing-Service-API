@@ -38,4 +38,4 @@ Java 17, Quarkus 3.36.0, Hibernate ORM/Panache, Flyway, PostgreSQL 16, REST Jack
 
 ## Limites e próximos passos
 
-Sem consulta a OS/cliente/catálogo, emissão de WhatsApp, dependência da Evolution, webhook ou broker. T7 (BDD/Postman), T8 (quality/coverage gates) e T9 (Evolution) continuam pendentes.
+Sem consulta a OS/cliente/catálogo, emissão de WhatsApp, dependência da Evolution, webhook ou broker. T7 (BDD/Postman) está documentada em [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md); T8 (quality/coverage gates) e T9 (Evolution) continuam pendentes.

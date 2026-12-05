@@ -2,7 +2,7 @@
 
 Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture. O domínio e os casos de uso centrais estão implementados.
 
-> **Estado atual:** T4–T6 estão implementadas nesta branch única `feature/entities-resources-databases`: persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose. A confirmação de pagamento é um registro manual, não uma verificação automática por gateway. O evento fica no outbox como JSON persistente; não há broker, webhook ou atualização do status da OS. Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Os papéis legados descritos abaixo são apenas referência. BDD/Postman, Sonar/gate de cobertura e Evolution permanecem pendentes (T7–T9).
+> **Estado atual:** T4–T6 entregaram persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose; T7 adicionou cenários de aceitação BDD e coleção Postman em `feature/billing-acceptance-docs`. A confirmação de pagamento é um registro manual, não uma verificação automática por gateway. O evento fica no outbox como JSON persistente; não há broker, webhook ou atualização do status da OS. Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Os papéis legados descritos abaixo são apenas referência. Sonar/gate de cobertura e Evolution permanecem pendentes (T8–T9).
 
 ## Missão e limites
 
@@ -56,7 +56,7 @@ O sequenciamento detalhado, dependências e critérios de aceite estão em [`doc
 3. Domínio implementado em `feature/billing-domain`.
 4. `feature/billing-use-cases`: casos de uso implementados.
 5. T4–T6 (`feature/entities-resources-databases`): persistência/outbox, REST e runtime local implementados juntos nesta branch; os nomes planejados das etapas estão descritos no plano.
-6. `feature/billing-acceptance-docs` (T7): BDD/Postman e documentação de aceitação pendentes.
+6. `feature/billing-acceptance-docs` (T7): cenários BDD em [`docs/07-aceitacao-bdd.md`](docs/07-aceitacao-bdd.md) e coleção Postman em [`docs/postman/`](docs/postman/) implementados.
 7. `feature/billing-quality-gates` (T8): suíte de aceitação, relatório e gate de cobertura de 80% pendentes.
 8. `feature/billing-evolution-whatsapp` (T9): Evolution continua pendente e só começa após os gates.
 
@@ -76,4 +76,5 @@ O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose 
 - [Testes e qualidade](docs/04-testes-e-qualidade.md)
 - [Guia independente da Evolution API](docs/05-evolution-whatsapp.md)
 - [Operação local](docs/06-operacao-local.md)
+- [Cenários de aceitação BDD](docs/07-aceitacao-bdd.md)
 - [Estado do workflow](.github/workflows/README.md)

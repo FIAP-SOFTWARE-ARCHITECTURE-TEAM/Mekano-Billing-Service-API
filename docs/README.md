@@ -2,7 +2,7 @@
 
 Índice do plano inicial do serviço de orçamentos e faturamento do Mekano.
 
-> **Estado atual:** fundação Maven/Quarkus, domínio financeiro e casos de uso centrais implementados. Em T3, serviços e testes de aplicação existem, mas sem beans/wiring CDI ou transações efetivas; estes serão ativados junto aos adaptadores reais em T4. A aplicação REST Quarkus ainda não inicia esses casos de uso. Persistência/outbox concreta, API funcional, runtime Docker e Evolution continuam planejados.
+> **Estado atual:** T4–T6 entregaram persistência/outbox, API REST `/api/v4` e runtime local; T7 adicionou cenários BDD e coleção Postman. A aplicação REST Quarkus inicia os casos de uso com adaptadores reais. Evolution e gates de cobertura continuam planejados (T8–T9).
 
 ## Navegação
 
@@ -15,6 +15,8 @@
 | [`04-testes-e-qualidade.md`](04-testes-e-qualidade.md) | Estratégia futura de testes e gates |
 | [`05-evolution-whatsapp.md`](05-evolution-whatsapp.md) | Guia de referência para uma integração futura de saída WhatsApp |
 | [`06-operacao-local.md`](06-operacao-local.md) | Estado atual e plano de execução local/resetável |
+| [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md) | Cenários de aceitação BDD (Gherkin) |
+| [`postman/mekano-billing-service.postman_collection.json`](postman/mekano-billing-service.postman_collection.json) | Coleção Postman executável da API |
 | [README do repositório](../README.md) | Resumo do serviço e status |
 | [Estado do workflow](../.github/workflows/README.md) | CI atual de build e limites dos gates |
 
