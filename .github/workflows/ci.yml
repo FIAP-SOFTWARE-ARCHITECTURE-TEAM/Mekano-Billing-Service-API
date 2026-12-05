@@ -26,18 +26,33 @@ jobs:
           distribution: temurin
           cache: maven
 
-      # 3. Cache adicional do ~/.m2 por hash do pom.xml
-      - name: Cache Maven dependencies
+      # 3. Cache apenas do Maven baixado pelo wrapper (~/.m2/repository já é
+      #    cacheado pelo setup-java acima). A chave muda só quando o wrapper muda.
+      - name: Cache Maven wrapper distribution
         uses: actions/cache@v4
         with:
-          path: ~/.m2
-          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
-          restore-keys: ${{ runner.os }}-m2
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-mvn-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-mvn-wrapper-
 
-      # 4. Executa build e testes unitários/integração via Maven Wrapper
+      # 4. Baixa o Maven com retry e executa build e testes unitários/integração
       - name: Make Maven Wrapper executable and verify
+        env:
+          MVNW_VERBOSE: "true"
         run: |
           chmod +x mvnw
+          for attempt in 1 2 3; do
+            if ./mvnw -B -ntp -v; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Falha ao baixar/inicializar o Maven Wrapper apos 3 tentativas"
+              exit 1
+            fi
+            echo "Tentativa $attempt falhou ao baixar o Maven; tentando novamente em 10s..."
+            sleep 10
+          done
           ./mvnw -B -ntp verify
 
       # 5. Instala o Node.js, necessário para rodar o Newman via npm
