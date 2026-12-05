@@ -11,9 +11,13 @@
 
 Execute `.\mvnw.cmd -B -ntp verify` (Windows) ou `./mvnw -B -ntp verify` (Linux/macOS). Os testes de integração precisam de Docker disponível para Quarkus DevServices/PostgreSQL 16.
 
-## Ainda pendente (T7/T8/T9)
+## T7 — aceitação documentada
 
-Não há coleção Postman nem cenários BDD concluídos. O workflow CI atual não é declarado como gate de cobertura e nenhum mínimo de 80% está configurado. Sonar/relatório/gates devem ser entregues em T8. Testes do adaptador Evolution pertencem a T9, que permanece bloqueada até T7/T8 e não tem implementação nesta branch.
+Os cenários BDD (Gherkin) estão em [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md) e a coleção Postman executável em [`postman/mekano-billing-service.postman_collection.json`](postman/mekano-billing-service.postman_collection.json). A coleção cobre orçamento (criação, consulta, aprovação, reprovação), pagamento (início, consulta, confirmação idempotente) e erros RFC 7807 (`400`/`404`/`409`/`422`). Pode ser executada no Postman ou via Newman; a automação dentro do build pertence a T8.
+
+## Ainda pendente (T8/T9)
+
+O workflow CI atual não é declarado como gate de cobertura e nenhum mínimo de 80% está configurado. Sonar/relatório/gates devem ser entregues em T8. Testes do adaptador Evolution pertencem a T9, que permanece bloqueada até T8 e não tem implementação nesta branch.
 
 ## Princípios
 

@@ -1,10 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
-      - "feature/**"
   pull_request:
     branches:
       - main
@@ -16,19 +12,92 @@ jobs:
   build:
     name: Build and verify
     runs-on: ubuntu-latest
+
     steps:
+      # 1. Baixa o código do repositório para o runner do GitHub Actions
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      # 2. Instala o JDK 17 e configura cache do Maven
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
           java-version: "17"
+          distribution: temurin
           cache: maven
 
-      - name: Make Maven Wrapper executable
-        run: chmod +x mvnw
+      # 3. Cache apenas do Maven baixado pelo wrapper (~/.m2/repository já é
+      #    cacheado pelo setup-java acima). A chave muda só quando o wrapper muda.
+      - name: Cache Maven wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-mvn-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-mvn-wrapper-
 
-      - name: Verify
-        run: ./mvnw -B -ntp verify
+      # 4. Baixa o Maven com retry e executa build e testes unitários/integração
+      - name: Make Maven Wrapper executable and verify
+        env:
+          MVNW_VERBOSE: "true"
+        run: |
+          chmod +x mvnw
+          for attempt in 1 2 3; do
+            if ./mvnw -B -ntp -v; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Falha ao baixar/inicializar o Maven Wrapper apos 3 tentativas"
+              exit 1
+            fi
+            echo "Tentativa $attempt falhou ao baixar o Maven; tentando novamente em 10s..."
+            sleep 10
+          done
+          ./mvnw -B -ntp verify
+
+      # 5. Instala o Node.js, necessário para rodar o Newman via npm
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # 6. Instala o Newman globalmente (CLI que executa collections do Postman)
+      - name: Install Newman
+        run: npm install -g newman
+
+      # 7. Sobe a stack do projeto 1 e aguarda serviços ficarem prontos
+      - name: Start application stack (docker compose)
+        run: docker compose up -d --build --wait
+
+      # 8. Executa a collection do Newman contra o serviço billing na porta 8083
+      - name: Run functional tests with Newman
+        if: >
+          github.event_name != 'pull_request' ||
+          (
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.actor != 'dependabot[bot]'
+          )
+        run: |
+          mkdir -p newman-report
+          newman run docs/postman/mekano-billing-service.postman_collection.json \
+            --env-var "baseUrl=http://localhost:8083/api/v4" \
+            --reporters cli,junit \
+            --reporter-junit-export newman-report/report.xml
+
+      # 9. Publica o relatório JUnit do Newman como artefato do workflow
+      - name: Upload Newman report
+        if: always() && hashFiles('newman-report/report.xml') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-report
+          path: newman-report/report.xml
+
+      # 10. Exibe logs dos containers em caso de falha para diagnóstico rápido
+      - name: Show application logs on failure
+        if: failure()
+        run: docker compose logs
+
+      # 11. Encerra containers e remove volumes ao final da execução
+      - name: Stop application stack
+        if: always()
+        run: docker compose down -v

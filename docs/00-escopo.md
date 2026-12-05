@@ -14,7 +14,7 @@ O envio de WhatsApp via Evolution é explicitamente posterior ao core, aos teste
 
 ## Estado verificado
 
-O repositório contém a fundação Java/Maven/Quarkus com quatro módulos, domínio financeiro e casos de uso de orçamento e pagamento. A aplicação ainda não contém adaptadores de banco/schema/migrations, API de negócio, testes funcionais, Docker Compose ou integração Evolution.
+O repositório contém a fundação Java/Maven/Quarkus com quatro módulos, domínio financeiro, casos de uso, persistência PostgreSQL/Flyway, outbox transacional, API REST `/api/v4`, runtime Docker Compose e — desde T7 — cenários BDD e coleção Postman. Integração Evolution continua fora do escopo desta etapa.
 
 ## Contexto e resetabilidade
 
