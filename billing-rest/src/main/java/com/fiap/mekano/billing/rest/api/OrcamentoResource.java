@@ -28,7 +28,6 @@ import java.util.UUID;
 // A criação do Billing não tinha equivalente legado. É apenas referência, sem enforcement neste estágio.
 @RequestScoped
 @Path("/orcamentos")
-@Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class OrcamentoResource {
 
@@ -42,6 +41,7 @@ public class OrcamentoResource {
     }
 
     @POST
+    @Consumes(MediaType.APPLICATION_JSON)
     public Response criar(@NotNull @Valid CriarOrcamentoRequest request) {
         var itens = request.itens().stream()
                 .map(item -> new ItemOrcamento(
