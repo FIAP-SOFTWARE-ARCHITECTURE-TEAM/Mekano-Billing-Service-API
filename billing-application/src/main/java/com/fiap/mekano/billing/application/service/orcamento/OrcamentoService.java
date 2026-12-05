@@ -5,18 +5,24 @@ import com.fiap.mekano.billing.domain.model.Orcamento;
 import com.fiap.mekano.billing.domain.model.StatusOrcamento;
 import com.fiap.mekano.billing.domain.port.out.OrcamentoRepositoryPort;
 import io.quarkus.logging.Log;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+@ApplicationScoped
 public class OrcamentoService {
 
     private final OrcamentoRepositoryPort orcamentoRepository;
 
+    @Inject
     public OrcamentoService(OrcamentoRepositoryPort orcamentoRepository) {
         this.orcamentoRepository = orcamentoRepository;
     }
 
+    @Transactional
     public Orcamento criar(CreateOrcamentoCommand command) {
         Log.info("Criando orçamento");
         Orcamento orcamento;
@@ -39,6 +45,7 @@ public class OrcamentoService {
         return buscarObrigatorio(uuid);
     }
 
+    @Transactional
     public Orcamento aprovar(UUID uuid) {
         Log.infof("Aprovando orçamento: orcamentoUuid=%s", uuid);
         Orcamento orcamento = buscarObrigatorio(uuid);
@@ -58,6 +65,7 @@ public class OrcamentoService {
         return salvo;
     }
 
+    @Transactional
     public Orcamento reprovar(UUID uuid) {
         Log.infof("Reprovando orçamento: orcamentoUuid=%s", uuid);
         Orcamento orcamento = buscarObrigatorio(uuid);

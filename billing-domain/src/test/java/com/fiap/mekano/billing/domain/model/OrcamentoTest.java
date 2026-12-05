@@ -107,6 +107,10 @@ class OrcamentoTest {
         assertThrows(DomainException.class, () -> Orcamento.criar("Item nulo", java.util.Arrays.asList((ItemOrcamento) null)));
         assertThrows(DomainException.class, () -> new ItemOrcamento(
                 " ", new Quantidade(1), Dinheiro.de(BigDecimal.ONE)));
+        assertThrows(DomainException.class, () -> Orcamento.criar("Total excedido", List.of(
+                item("Limite", 1, "99999999999999999.99"),
+                item("Excedente", 1, "0.01")
+        )));
         assertThrows(DomainException.class, () -> Orcamento.reconstituir(
                 UUID.randomUUID(),
                 null,

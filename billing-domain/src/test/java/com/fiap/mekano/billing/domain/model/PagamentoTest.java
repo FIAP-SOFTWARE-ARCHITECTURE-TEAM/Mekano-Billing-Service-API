@@ -22,14 +22,14 @@ class PagamentoTest {
         UUID orcamentoUuid = UUID.randomUUID();
         Pagamento pagamento = Pagamento.criar(orcamentoUuid, Dinheiro.de(new BigDecimal("125.50")));
 
-        PagamentoConfirmadoEvent evento = pagamento.confirmar("  gateway-transaction-123  ");
+        PagamentoConfirmadoEvent evento = pagamento.confirmar("  manual-reference-123  ");
 
         assertEquals(StatusPagamento.CONFIRMADO, pagamento.getStatus());
         assertEquals(orcamentoUuid, pagamento.getOrcamentoUuid());
-        assertEquals("gateway-transaction-123", pagamento.getReferenciaExterna());
+        assertEquals("manual-reference-123", pagamento.getReferenciaExterna());
         assertEquals(pagamento.getUuid(), evento.pagamentoUuid());
         assertEquals(orcamentoUuid, evento.orcamentoUuid());
-        assertEquals("gateway-transaction-123", evento.referenciaExterna());
+        assertEquals("manual-reference-123", evento.referenciaExterna());
         assertEquals(new BigDecimal("125.50"), evento.valor().valor());
         assertNotNull(evento.confirmadoEm());
     }

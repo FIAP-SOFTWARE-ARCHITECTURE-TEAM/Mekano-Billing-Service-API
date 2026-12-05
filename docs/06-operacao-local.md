@@ -1,13 +1,32 @@
-﻿# Operação local — estado e plano
+# Operação local — Mekano Billing
 
-## Estado atual
+## Pré-requisitos e configuração
 
-O Billing possui Maven Wrapper e skeleton Java/Quarkus compilável. Para verificar a fundação, execute `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS, com Java 17. Não há banco, migrations, endpoints de negócio ou `docker-compose.yml`; portanto, a aplicação ainda não fornece um runtime local funcional, portas de negócio, credenciais ou conexão DBeaver. Não copiar comandos de execução do monólito/Supplies como se funcionassem aqui.
+Requer Java 17 para Maven e Docker Desktop/Engine para Compose e testes DevServices. O arquivo `.env` é opcional e serve para customizar banco e portas. Os valores padrão locais são usuário/senha `mekano`/`mekano`, API 8083 e PostgreSQL 5435.
 
-## Planejamento
+## Subir e verificar
 
-O runtime local será criado na branch `feature/billing-local-runtime`, depois das etapas de fundação, domínio, casos de uso, persistência e API. A configuração deverá manter o banco do Billing isolado, documentar variáveis sem credenciais reais e permitir iniciar e testar o serviço de forma reproduzível. A integração Evolution terá instruções próprias em [guia Evolution](05-evolution-whatsapp.md) e será adicionada somente na etapa final.
+```powershell
+docker compose up -d --build
+docker compose ps
+curl.exe -fsS http://localhost:8083/q/health/ready
+```
+
+O Compose inicia somente `billing-api` e `billing-db`, em rede privada e volume `billing_db_data` próprios. A API aguarda o healthcheck do PostgreSQL; Flyway aplica V1–V4 no startup. Rotas de negócio ficam sob `http://localhost:8083/api/v4`; OpenAPI/Swagger em `/q/openapi` e `/q/swagger-ui`.
+
+Para build/teste sem Compose, execute `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração iniciam PostgreSQL 16 via DevServices e requerem Docker.
+
+## Acesso à API neste estágio
+
+Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Como referência legada, GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID; criação de orçamento no Billing não tinha equivalente. A confirmação de pagamento usava `admin`/`financeiro` (`OrdemDeServicoResource.confirmarPagamento`; AGENTS.md registra a mesma política para `PagamentoResource`). Essas políticas são apenas contexto histórico e não são aplicadas pelo runtime.
 
 ## Reset local
 
-O fluxo acadêmico é resetável e não há ambiente de produção neste projeto. Quando o Compose próprio existir, `docker compose down -v` poderá remover **permanentemente os volumes locais definidos por aquele Compose**, incluindo dados do banco. Usar somente no ambiente local e após conferir que o projeto/volume é o próprio Billing. Nunca aplicar a opção `-v` a dados compartilhados, ambiente externo ou serviço de outro repositório.
+> **Destrutivo:** execute apenas no projeto local próprio do Billing. Isso remove permanentemente todos os dados do volume `billing_db_data` deste Compose.
+
+```powershell
+docker compose down -v
+docker compose up -d --build
+```
+
+O comando para subir novamente não requer `.env` nem chave de autenticação. Não executar contra containers, volumes ou serviços compartilhados/externos.
