@@ -2,7 +2,7 @@
 
 Índice do plano inicial do serviço de orçamentos e faturamento do Mekano.
 
-> **Estado atual:** T4–T6 entregaram persistência/outbox, API REST `/api/v4` e runtime local; T7 adicionou cenários BDD e coleção Postman. A aplicação REST Quarkus inicia os casos de uso com adaptadores reais. Evolution e gates de cobertura continuam planejados (T8–T9).
+> **Estado atual:** T4–T6 entregaram persistência/outbox, API REST `/api/v4` e runtime local; T7 adicionou cenários BDD e coleção Postman. A aplicação REST Quarkus inicia os casos de uso com adaptadores reais. A integração Mercado Pago (Orders API com QR dinâmico) foi adicionada como recurso novo em `/api/v4/mercado-pago`, sem alterar `/pagamentos`. Evolution e gates de cobertura continuam planejados (T8–T9).
 
 ## Navegação
 
@@ -16,6 +16,7 @@
 | [`05-evolution-whatsapp.md`](05-evolution-whatsapp.md) | Guia de referência para uma integração futura de saída WhatsApp |
 | [`06-operacao-local.md`](06-operacao-local.md) | Estado atual e plano de execução local/resetável |
 | [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md) | Cenários de aceitação BDD (Gherkin) |
+| [`08-integracao-mercado-pago.md`](08-integracao-mercado-pago.md) | Orders API, QR dinâmico, webhook, simulação e configuração |
 | [`postman/mekano-billing-service.postman_collection.json`](postman/mekano-billing-service.postman_collection.json) | Coleção Postman executável da API |
 | [README do repositório](../README.md) | Resumo do serviço e status |
 | [Estado do workflow](../.github/workflows/README.md) | CI atual de build e limites dos gates |

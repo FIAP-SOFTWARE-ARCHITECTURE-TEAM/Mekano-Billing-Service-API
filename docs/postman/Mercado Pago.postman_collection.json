@@ -1,0 +1,313 @@
+{
+  "info": {
+    "_postman_id": "1584003d-4ec2-48fe-a8e3-1bc47c9b318e",
+    "name": "Mercado Pago",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "29252768"
+  },
+  "item": [
+    {
+      "name": "Loja-Caixa-Mekano",
+      "item": [
+        {
+          "name": "Criar Loja",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ACCESS_TOKEN}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "\r\n{\r\n  \"name\": \"Oficina Mekano - SAP RS\",\r\n  \"business_hours\": {\r\n    \"monday\": [\r\n      {\r\n        \"open\": \"09:00\",\r\n        \"close\": \"18:00\"\r\n      }\r\n    ],\r\n    \"tuesday\": [\r\n      {\r\n        \"open\": \"09:00\",\r\n        \"close\": \"18:00\"\r\n      }\r\n    ],\r\n    \"wednesday\": [\r\n      {\r\n        \"open\": \"09:00\",\r\n        \"close\": \"18:00\"\r\n      }\r\n    ],\r\n    \"thursday\": [\r\n      {\r\n        \"open\": \"09:00\",\r\n        \"close\": \"18:00\"\r\n      }\r\n    ],\r\n    \"friday\": [\r\n      {\r\n        \"open\": \"09:00\",\r\n        \"close\": \"18:00\"\r\n      }\r\n    ]\r\n  },\r\n  \"external_id\": \"MEKANO_STORE_001\",\r\n  \"location\": {\r\n    \"street_number\": \"100\",\r\n    \"street_name\": \"Rua Exemplo\",\r\n    \"city_name\": \"Santo Antônio da Patrulha\",\r\n    \"state_name\": \"Rio Grande do Sul\",\r\n    \"latitude\": -29.8269,\r\n    \"longitude\": -50.5175,\r\n    \"reference\": \"Oficina fictícia para testes do projeto Mekano\"\r\n  }\r\n}\r\n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/users/{{USER_ID_VENDEDOR}}/stores",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "users",
+                "{{USER_ID_VENDEDOR}}",
+                "stores"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Criar Caixa (vendas)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ACCESS_TOKEN}}"
+              },
+              {
+                "key": "X-Idempotency-Key",
+                "value": "29482cab-a779-4495-b6d3-5169453d2c55"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"name\": \"MEKANO_STORE_001-POS-A\",\r\n  \"store_id\": \"84001887\",\r\n  \"external_id\": \"{{EXTERNAL_CAIXA_ID}}\",\r\n  \"config\": {\r\n    \"qr\": {\r\n      \"operating_mode\": \"pdv\"\r\n    }\r\n  }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/v2/pos",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "v2",
+                "pos"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Criar Pedidos (vendedor)",
+      "item": [
+        {
+          "name": "Criar Ordem de Pedido para cancelar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ACCESS_TOKEN}}"
+              },
+              {
+                "key": "X-Idempotency-Key",
+                "value": "4fdb8e1c-f57d-4490-92a0-253cbd2914e1"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "\r\n{\r\n  \"type\": \"qr\",\r\n  \"total_amount\": \"10.00\",\r\n  \"description\": \"Servico de manutenção - Mekano (para cancelar)\",\r\n  \"external_reference\": \"MEKANO-OS-TESTE-001\",\r\n  \"config\": {\r\n    \"qr\": {\r\n      \"external_pos_id\": \"{{EXTERNAL_CAIXA_ID}}\",\r\n      \"mode\": \"dynamic\"\r\n    }\r\n  },\r\n  \"transactions\": {\r\n    \"payments\": [\r\n      {\r\n        \"amount\": \"10.00\"\r\n      }\r\n    ]\r\n  }\r\n}\r\n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/v1/orders",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "v1",
+                "orders"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cancelar Pedido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ACCESS_TOKEN}}"
+              },
+              {
+                "key": "X-Idempotency-Key",
+                "value": "74a097ef-cfdc-45ef-81c6-332df01a30f0"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"status\": \"canceled\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/v1/orders/{{PEDIDO_ID}}/cancel",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "v1",
+                "orders",
+                "{{PEDIDO_ID}}",
+                "cancel"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar Pedido (Cancelado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ACCESS_TOKEN}}"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/v1/orders/{{PEDIDO_ID_CANCELADO}}",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "v1",
+                "orders",
+                "{{PEDIDO_ID_CANCELADO}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Criar Ordem de Pedido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ACCESS_TOKEN}}"
+              },
+              {
+                "key": "X-Idempotency-Key",
+                "value": "969542c2-d675-4070-be81-fbffac14a13c"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "\r\n{\r\n  \"type\": \"qr\",\r\n  \"total_amount\": \"15.00\",\r\n  \"description\": \"Servico de manutenção - Mekano\",\r\n  \"external_reference\": \"MEKANO-OS-TESTE-002\",\r\n  \"config\": {\r\n    \"qr\": {\r\n      \"external_pos_id\": \"{{EXTERNAL_CAIXA_ID}}\",\r\n      \"mode\": \"dynamic\"\r\n    }\r\n  },\r\n  \"transactions\": {\r\n    \"payments\": [\r\n      {\r\n        \"amount\": \"15.00\"\r\n      }\r\n    ]\r\n  }\r\n}\r\n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/v1/orders",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "v1",
+                "orders"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar Pedido (Pago)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{ACCESS_TOKEN}}"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/v1/orders/{{PEDIDO_ID_PAGO}}",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "v1",
+                "orders",
+                "{{PEDIDO_ID_PAGO}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "DOMAIN",
+      "value": ""
+    },
+    {
+      "key": "USER_ID_VENDEDOR",
+      "value": ""
+    },
+    {
+      "key": "USER_ID_COMPRADOR",
+      "value": ""
+    },
+    {
+      "key": "ACCESS_TOKEN",
+      "value": ""
+    },
+    {
+      "key": "EXTERNAL_CAIXA_ID",
+      "value": ""
+    },
+    {
+      "key": "PEDIDO_ID_CANCELADO",
+      "value": ""
+    },
+    {
+      "key": "PAGAMENTO_ID",
+      "value": ""
+    },
+    {
+      "key": "qr_code_gerado",
+      "value": ""
+    },
+    {
+      "key": "PEDIDO_ID_PAGO",
+      "value": ""
+    }
+  ]
+}

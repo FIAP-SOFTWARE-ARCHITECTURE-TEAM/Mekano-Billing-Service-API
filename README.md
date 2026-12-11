@@ -2,7 +2,7 @@
 
 Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture. O domínio e os casos de uso centrais estão implementados.
 
-> **Estado atual:** T4–T6 entregaram persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose; T7 adicionou cenários de aceitação BDD e coleção Postman em `feature/billing-acceptance-docs`. A confirmação de pagamento é um registro manual, não uma verificação automática por gateway. O evento fica no outbox como JSON persistente; não há broker, webhook ou atualização do status da OS. Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Os papéis legados descritos abaixo são apenas referência. Sonar/gate de cobertura e Evolution permanecem pendentes (T8–T9).
+> **Estado atual:** T4–T6 entregaram persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose; T7 adicionou cenários de aceitação BDD e coleção Postman em `feature/billing-acceptance-docs`. O recurso `/api/v4/mercado-pago` integra a Orders API com QR Code dinâmico, webhook, sincronização e simulação, mantendo o `/pagamentos` manual inalterado — implementado na branch `feature/mercado-pago`, ainda sem commit, para validação manual. A suíte `verify` está verde com 73 testes. O evento de confirmação fica no outbox como JSON persistente; não há broker nem dispatcher. A chamada automática na finalização da OS depende do futuro microsserviço de OS/broker. Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Os papéis legados descritos abaixo são apenas referência. Sonar/gate de cobertura e Evolution permanecem pendentes (T8–T9).
 
 ## Missão e limites
 
@@ -14,18 +14,20 @@ Não é responsabilidade deste serviço manter ordens de serviço, catálogo de 
 
 O domínio permanece puro. Os serviços de aplicação são beans CDI com constructor injection; operações de escrita usam `@Transactional`. Adapters JPA implementam os ports de orçamento, pagamento e outbox. O outbox e a confirmação do pagamento participam da mesma transação PostgreSQL.
 
-| Etapa | Situação nesta branch |
+| Etapa | Situação |
 |---|---|
-| T4 — persistência/outbox | Implementada: migrations Flyway próprias V1–V4, entidades e adapters JPA; testes Quarkus com PostgreSQL 16 DevServices. |
-| T5 — REST | Implementada: orçamento e pagamento em `/api/v4`, DTOs validados, RFC 7807 para erros de domínio/validação e testes REST Assured. |
+| T4 — persistência/outbox | Implementada: migrations Flyway próprias V1–V5, entidades e adapters JPA; testes Quarkus com PostgreSQL 16 DevServices. |
+| T5 — REST | Implementada: orçamento, pagamento manual e Mercado Pago em `/api/v4`, DTOs validados, RFC 7807 para erros de domínio/validação e testes REST Assured. |
 | T6 — runtime local | Implementada: Dockerfile fast-jar Java 17 e Compose isolado com Billing + PostgreSQL 16. |
+| T10 — Mercado Pago | Implementada em `feature/mercado-pago`: Orders API com QR dinâmico, webhook, sincronização, simulação, QR PNG e consultas somente leitura de POS/loja; suíte `verify` com 73 testes verdes. |
 
 | Tecnologia | Configuração atual |
 |---|---|
 | Java | 17 |
 | Quarkus | 3.36.0 |
 | Build | Maven multi-módulo; Maven Wrapper 3.3.4 com Maven 3.9.15 |
-| Persistência | PostgreSQL 16, Hibernate ORM/Panache e Flyway V1–V4 |
+| Persistência | PostgreSQL 16, Hibernate ORM/Panache e Flyway V1–V5 |
+| Integração de pagamento | Mercado Pago Orders API (`/v1/orders`), QR dinâmico, webhook e gateway `fake` para testes |
 | Runtime local | Docker Compose: Billing API na porta 8083 e banco na 5435 |
 | CI | `./mvnw -B -ntp verify` em push de `main`/`feature/**` e pull requests para `main` |
 
@@ -38,12 +40,22 @@ Base local: `http://localhost:8083/api/v4`.
 | Método | Rota | Acesso |
 |---|---|---|
 | `POST` | `/orcamentos` | Público neste estágio |
-| `GET` | `/orcamentos/{uuid}` | Público neste estágio |
-| `POST` | `/orcamentos/{uuid}/aprovar` | Público neste estágio, por UUID |
-| `POST` | `/orcamentos/{uuid}/reprovar` | Público neste estágio, por UUID |
+| `GET` | `/orcamentos/{orcamentoUuid}` | Público neste estágio; UUID interno do orçamento |
+| `POST` | `/orcamentos/{orcamentoUuid}/aprovar` | Público neste estágio, por UUID interno do orçamento |
+| `POST` | `/orcamentos/{orcamentoUuid}/reprovar` | Público neste estágio, por UUID interno do orçamento |
 | `POST` | `/pagamentos` | Público neste estágio |
-| `GET` | `/pagamentos/{uuid}` | Público neste estágio |
-| `POST` | `/pagamentos/{uuid}/confirmar` | Público neste estágio; registro manual |
+| `GET` | `/pagamentos/{pagamentoUuid}` | Público neste estágio; UUID interno do pagamento |
+| `POST` | `/pagamentos/{pagamentoUuid}/confirmar` | Público neste estágio; registro manual |
+| `POST` | `/mercado-pago/pedidos` | Público neste estágio; idempotente por orçamento (informe `orcamentoUuid` ou `ordemServicoUuid`) |
+| `GET` | `/mercado-pago/pedidos/{pedidoUuid}` | Público neste estágio; UUID interno do pedido |
+| `GET` | `/mercado-pago/pedidos?ordemServicoUuid=...` | Público neste estágio; UUID da OS no serviço de OS |
+| `GET` | `/mercado-pago/pedidos/{pedidoUuid}/qrcode.png` | Público neste estágio; PNG do QR |
+| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/sincronizar` | Público neste estágio |
+| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/tentar-novamente` | Público neste estágio |
+| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/cancelar` | Público neste estágio |
+| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/simular-pagamento` | Público em `fake`/dev/test |
+| `POST` | `/mercado-pago/webhooks` | Público; notificação do Mercado Pago |
+| `GET` | `/mercado-pago/pos`, `/mercado-pago/lojas`, `/mercado-pago/configuracao` | Público neste estágio; listagem somente leitura |
 
 Erros de domínio e validação retornam `application/problem+json`. Como referência do monólito, o GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID, e a criação atual do Billing não tinha equivalente legado. A confirmação de pagamento seguia `admin`/`financeiro` no `OrdemDeServicoResource.confirmarPagamento` (AGENTS.md registra a mesma política para `PagamentoResource`). Esses papéis são apenas contexto histórico: não são aplicados pelo Billing. Ver [arquitetura](docs/01-arquitetura.md) e [operação](docs/06-operacao-local.md).
 
@@ -59,10 +71,11 @@ O sequenciamento detalhado, dependências e critérios de aceite estão em [`doc
 6. `feature/billing-acceptance-docs` (T7): cenários BDD em [`docs/07-aceitacao-bdd.md`](docs/07-aceitacao-bdd.md) e coleção Postman em [`docs/postman/`](docs/postman/) implementados.
 7. `feature/billing-quality-gates` (T8): suíte de aceitação, relatório e gate de cobertura de 80% pendentes.
 8. `feature/billing-evolution-whatsapp` (T9): Evolution continua pendente e só começa após os gates.
+9. T10 — Mercado Pago (`feature/mercado-pago`): Orders API com QR dinâmico, webhook, sincronização, simulação e QR PNG implementados; integração automática via OS/broker pendente. Ver [`docs/08-integracao-mercado-pago.md`](docs/08-integracao-mercado-pago.md).
 
 ## Verificar o build
 
-Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, execute `docker compose up -d --build`; `.env` é opcional e serve apenas para customizar banco e portas. O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local. A API não exige autenticação neste estágio. Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md).
+Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, execute `docker compose up -d --build`; sem `.env`, o Compose usa `billing-db`/`billing-api` com `QUARKUS_PROFILE=prod` e gateway `mercado-pago` sem simulação. Para testar o fluxo de pagamento localmente sem credenciais, crie `.env` a partir de `.env.example` (que define `MERCADO_PAGO_GATEWAY=fake` e habilita a simulação). O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local. A API não exige autenticação neste estágio. Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md) e em [`docs/08-integracao-mercado-pago.md`](docs/08-integracao-mercado-pago.md).
 
 O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose down -v` apaga permanentemente o volume local próprio do Billing; não deve ser executado contra recursos compartilhados ou ambientes externos.
 
@@ -77,4 +90,5 @@ O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose 
 - [Guia independente da Evolution API](docs/05-evolution-whatsapp.md)
 - [Operação local](docs/06-operacao-local.md)
 - [Cenários de aceitação BDD](docs/07-aceitacao-bdd.md)
+- [Integração Mercado Pago](docs/08-integracao-mercado-pago.md)
 - [Estado do workflow](.github/workflows/README.md)

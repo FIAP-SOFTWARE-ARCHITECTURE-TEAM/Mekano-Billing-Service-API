@@ -9,6 +9,7 @@ import java.util.UUID;
 public record PagamentoConfirmadoEvent(
         UUID pagamentoUuid,
         UUID orcamentoUuid,
+        UUID ordemServicoUuid,
         String referenciaExterna,
         Dinheiro valor,
         LocalDateTime confirmadoEm
