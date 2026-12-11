@@ -17,6 +17,7 @@
 | [`06-operacao-local.md`](06-operacao-local.md) | Estado atual e plano de execução local/resetável |
 | [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md) | Cenários de aceitação BDD (Gherkin) |
 | [`08-integracao-mercado-pago.md`](08-integracao-mercado-pago.md) | Orders API, QR dinâmico, webhook, simulação e configuração |
+| [`ajustes-necessarios-integracao-Execution-Service.md`](ajustes-necessarios-integracao-Execution-Service.md) | Ajustes de eventos, outbox e infraestrutura para o Execution Service |
 | [`postman/mekano-billing-service.postman_collection.json`](postman/mekano-billing-service.postman_collection.json) | Coleção Postman executável da API |
 | [README do repositório](../README.md) | Resumo do serviço e status |
 | [Estado do workflow](../.github/workflows/README.md) | CI atual de build e limites dos gates |
