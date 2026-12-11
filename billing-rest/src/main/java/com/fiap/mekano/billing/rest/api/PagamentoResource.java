@@ -18,6 +18,12 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.UriInfo;
+import org.eclipse.microprofile.openapi.annotations.Operation;
+import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
+import org.eclipse.microprofile.openapi.annotations.parameters.RequestBody;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponses;
+import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import java.util.UUID;
 
@@ -27,7 +33,14 @@ import java.util.UUID;
 @Path("/pagamentos")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "Pagamentos",
+        description = "Fluxo manual de pagamento (sem Mercado Pago). O `pagamentoUuid` é o UUID interno "
+                + "do pagamento neste serviço, diferente do UUID do orçamento.")
 public class PagamentoResource {
+
+    private static final String DESCRICAO_PAGAMENTO_UUID =
+            "UUID interno do pagamento no Billing (campo `uuid` retornado ao iniciar o pagamento). "
+                    + "Não é o UUID do orçamento.";
 
     private final PagamentoService pagamentoService;
     private final UriInfo uriInfo;
@@ -39,7 +52,20 @@ public class PagamentoResource {
     }
 
     @POST
-    public Response iniciar(@NotNull @Valid IniciarPagamentoRequest request) {
+    @Operation(operationId = "iniciarPagamento",
+            summary = "Inicia um pagamento manual para um orçamento aprovado",
+            description = "Cria um pagamento em AGUARDANDO_PAGAMENTO para o orçamento informado. É "
+                    + "idempotente por orçamento: se já existir pagamento, retorna o existente.")
+    @APIResponses({
+            @APIResponse(responseCode = "201", description = "Pagamento criado"),
+            @APIResponse(responseCode = "404", description = "Orçamento não encontrado"),
+            @APIResponse(responseCode = "409", description = "Orçamento não está APROVADO"),
+            @APIResponse(responseCode = "422", description = "Regra de domínio violada")
+    })
+    public Response iniciar(
+            @RequestBody(description = "Orçamento que será pago. O `orcamentoUuid` é o UUID interno "
+                    + "do orçamento no Billing.")
+            @NotNull @Valid IniciarPagamentoRequest request) {
         var pagamento = pagamentoService.iniciar(request.orcamentoUuid());
         return Response.created(uriInfo.getAbsolutePathBuilder().path(pagamento.getUuid().toString()).build())
                 .entity(PagamentoResponse.from(pagamento))
@@ -47,15 +73,41 @@ public class PagamentoResource {
     }
 
     @GET
-    @Path("/{uuid}")
-    public PagamentoResponse buscar(@PathParam("uuid") UUID uuid) {
-        return PagamentoResponse.from(pagamentoService.buscar(uuid));
+    @Path("/{pagamentoUuid}")
+    @Operation(operationId = "buscarPagamento",
+            summary = "Consulta um pagamento pelo UUID interno",
+            description = "Retorna o pagamento usando o UUID interno do Billing. Não aceita o UUID "
+                    + "do orçamento.")
+    @APIResponses({
+            @APIResponse(responseCode = "200", description = "Pagamento encontrado"),
+            @APIResponse(responseCode = "404", description = "Pagamento não encontrado")
+    })
+    public PagamentoResponse buscar(
+            @Parameter(description = DESCRICAO_PAGAMENTO_UUID, required = true)
+            @PathParam("pagamentoUuid") UUID pagamentoUuid) {
+        return PagamentoResponse.from(pagamentoService.buscar(pagamentoUuid));
     }
 
     @POST
-    @Path("/{uuid}/confirmar")
-    public PagamentoResponse confirmar(@PathParam("uuid") UUID uuid,
-                                       @NotNull @Valid ConfirmarPagamentoRequest request) {
-        return PagamentoResponse.from(pagamentoService.confirmar(uuid, request.referenciaExterna()));
+    @Path("/{pagamentoUuid}/confirmar")
+    @Operation(operationId = "confirmarPagamento",
+            summary = "Confirma um pagamento manual",
+            description = "Confirma o pagamento em AGUARDANDO_PAGAMENTO e registra o evento no outbox. "
+                    + "Repetir com a mesma referência externa é idempotente; referência divergente ou "
+                    + "status inválido retorna 409.")
+    @APIResponses({
+            @APIResponse(responseCode = "200", description = "Pagamento confirmado"),
+            @APIResponse(responseCode = "404", description = "Pagamento não encontrado"),
+            @APIResponse(responseCode = "409",
+                    description = "Pagamento já confirmado com outra referência ou status inválido"),
+            @APIResponse(responseCode = "422", description = "Referência externa não informada")
+    })
+    public PagamentoResponse confirmar(
+            @Parameter(description = DESCRICAO_PAGAMENTO_UUID, required = true)
+            @PathParam("pagamentoUuid") UUID pagamentoUuid,
+            @RequestBody(description = "Referência externa do pagamento (por exemplo, ID da transação "
+                    + "no meio de pagamento usado manualmente).")
+            @NotNull @Valid ConfirmarPagamentoRequest request) {
+        return PagamentoResponse.from(pagamentoService.confirmar(pagamentoUuid, request.referenciaExterna()));
     }
 }

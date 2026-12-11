@@ -1,0 +1,32 @@
+package com.fiap.mekano.billing.domain.port.out;
+
+import com.fiap.mekano.billing.domain.gateway.CriarPedidoQrCommand;
+import com.fiap.mekano.billing.domain.gateway.PedidoMercadoPago;
+
+/**
+ * Porta de saída para o gateway do Mercado Pago (Orders API com QR Code dinâmico).
+ */
+public interface MercadoPagoGatewayPort {
+
+    PedidoMercadoPago criarPedidoQr(CriarPedidoQrCommand command);
+
+    PedidoMercadoPago consultarPedido(String orderId);
+
+    void cancelarPedido(String orderId);
+
+    /**
+     * Lista somente leitura de caixas (POS), com filtros opcionais por external_id e
+     * external_store_id. Retorna o JSON bruto da API.
+     */
+    String listarPos(String externalId, String externalStoreId);
+
+    /**
+     * Lista somente leitura de lojas, com filtro opcional por external_id. Retorna o JSON bruto da API.
+     */
+    String listarLojas(String externalId);
+
+    /**
+     * Indica se o ambiente permite confirmar pagamentos manualmente (modo fake/dev/test).
+     */
+    boolean permiteSimulacao();
+}

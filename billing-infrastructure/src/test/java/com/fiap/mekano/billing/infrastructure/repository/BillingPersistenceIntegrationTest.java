@@ -4,10 +4,13 @@ import com.fiap.mekano.billing.domain.event.PagamentoConfirmadoEvent;
 import com.fiap.mekano.billing.domain.model.ItemOrcamento;
 import com.fiap.mekano.billing.domain.model.Orcamento;
 import com.fiap.mekano.billing.domain.model.Pagamento;
+import com.fiap.mekano.billing.domain.model.PedidoPagamento;
 import com.fiap.mekano.billing.domain.model.StatusPagamento;
+import com.fiap.mekano.billing.domain.model.StatusPedidoPagamento;
 import com.fiap.mekano.billing.domain.port.out.OrcamentoRepositoryPort;
 import com.fiap.mekano.billing.domain.port.out.PagamentoConfirmadoOutboxPort;
 import com.fiap.mekano.billing.domain.port.out.PagamentoRepositoryPort;
+import com.fiap.mekano.billing.domain.port.out.PedidoPagamentoRepositoryPort;
 import com.fiap.mekano.billing.domain.valueobject.Dinheiro;
 import com.fiap.mekano.billing.domain.valueobject.Quantidade;
 import io.quarkus.test.TestTransaction;
@@ -35,6 +38,9 @@ class BillingPersistenceIntegrationTest {
     PagamentoRepositoryPort pagamentoRepository;
 
     @Inject
+    PedidoPagamentoRepositoryPort pedidoPagamentoRepository;
+
+    @Inject
     PagamentoConfirmadoOutboxPort outboxPort;
 
     @Inject
@@ -44,13 +50,14 @@ class BillingPersistenceIntegrationTest {
     Flyway flyway;
 
     @Test
-    void flywayAplicaAsQuatroMigrationsDoZero() {
-        assertThat(flyway.info().applied()).hasSize(4);
+    void flywayAplicaAsCincoMigrationsDoZero() {
+        assertThat(flyway.info().applied()).hasSize(5);
         assertThat(entityManager.createNativeQuery("""
                 select count(*) from information_schema.tables
                  where table_schema = 'public'
-                   and table_name in ('orcamentos', 'itens_orcamento', 'pagamentos', 'outbox_events')
-                """).getSingleResult()).isEqualTo(4L);
+                   and table_name in ('orcamentos', 'itens_orcamento', 'pagamentos', 'outbox_events',
+                                      'pedidos_pagamento')
+                """).getSingleResult()).isEqualTo(5L);
     }
 
     @Test
@@ -139,5 +146,47 @@ class BillingPersistenceIntegrationTest {
                 select payload ->> 'pagamentoUuid' from outbox_events where aggregate_uuid = :uuid
                 """).setParameter("uuid", iniciado.getUuid()).getSingleResult())
                 .isEqualTo(iniciado.getUuid().toString());
+    }
+
+    @Test
+    @TestTransaction
+    void pedidoPagamentoPersisteConfirmaERegistraEventoComOrdemDeServico() {
+        UUID ordemServicoUuid = UUID.randomUUID();
+        Orcamento orcamento = Orcamento.criar(
+                "Revisão completa",
+                List.of(new ItemOrcamento("Serviço", new Quantidade(1),
+                        new Dinheiro(new BigDecimal("150.00")))),
+                ordemServicoUuid);
+        orcamento.aprovar();
+        orcamentoRepository.save(orcamento);
+
+        PedidoPagamento pedido = PedidoPagamento.criar(
+                orcamento.getUuid(), ordemServicoUuid, orcamento.getValorTotal(), orcamento.getDescricao());
+        pedidoPagamentoRepository.save(pedido);
+        pedido.marcarAguardandoPagamento("ORD-123", "000201QRDATA", "created");
+        pedidoPagamentoRepository.save(pedido);
+
+        PedidoPagamento carregado = pedidoPagamentoRepository.findByUuid(pedido.getUuid()).orElseThrow();
+        assertThat(carregado.getStatus()).isEqualTo(StatusPedidoPagamento.AGUARDANDO_PAGAMENTO);
+        assertThat(carregado.getQrData()).isEqualTo("000201QRDATA");
+        assertThat(pedidoPagamentoRepository.findByOrdemServicoUuid(ordemServicoUuid)).hasSize(1);
+        assertThat(pedidoPagamentoRepository.findByMercadoPagoOrderId("ORD-123")).isPresent();
+        assertThat(pedidoPagamentoRepository.findByExternalReference(pedido.getExternalReference()))
+                .isPresent();
+
+        PagamentoConfirmadoEvent evento = carregado.confirmarPagamento("accredited");
+        pedidoPagamentoRepository.save(carregado);
+        outboxPort.registrar(evento);
+
+        assertThat(pedidoPagamentoRepository.findByUuid(pedido.getUuid()).orElseThrow().getStatus())
+                .isEqualTo(StatusPedidoPagamento.PAGO);
+        assertThat(entityManager.createNativeQuery("""
+                select payload ->> 'ordemServicoUuid' from outbox_events where aggregate_uuid = :uuid
+                """).setParameter("uuid", pedido.getUuid()).getSingleResult())
+                .isEqualTo(ordemServicoUuid.toString());
+        assertThat(entityManager.createNativeQuery("""
+                select (payload ->> 'valor')::numeric = 150.00 from outbox_events where aggregate_uuid = :uuid
+                """).setParameter("uuid", pedido.getUuid()).getSingleResult())
+                .isEqualTo(true);
     }
 }

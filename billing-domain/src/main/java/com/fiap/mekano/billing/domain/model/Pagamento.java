@@ -58,7 +58,7 @@ public final class Pagamento {
         this.referenciaExterna = normalizarReferenciaObrigatoria(referenciaExterna);
         this.confirmadoEm = LocalDateTime.now();
         this.status = StatusPagamento.CONFIRMADO;
-        return new PagamentoConfirmadoEvent(uuid, orcamentoUuid, this.referenciaExterna, valor, confirmadoEm);
+        return new PagamentoConfirmadoEvent(uuid, orcamentoUuid, null, this.referenciaExterna, valor, confirmadoEm);
     }
 
     public void cancelar() {

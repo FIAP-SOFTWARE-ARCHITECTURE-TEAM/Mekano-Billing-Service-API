@@ -68,6 +68,17 @@ public class OrcamentoRepositoryAdapter implements OrcamentoRepositoryPort {
                 .map(entity -> mapper.toDomain(entity, listarItens(entity.id)));
     }
 
+    @Override
+    public List<Orcamento> findByOrdemServicoUuid(UUID ordemServicoUuid) {
+        return entityManager.createQuery(
+                        "select o from OrcamentoEntity o where o.ordemServicoUuid = :ordemServicoUuid "
+                                + "order by o.criadoEm desc", OrcamentoEntity.class)
+                .setParameter("ordemServicoUuid", ordemServicoUuid)
+                .getResultStream()
+                .map(entity -> mapper.toDomain(entity, listarItens(entity.id)))
+                .toList();
+    }
+
     private List<ItemOrcamentoEntity> listarItens(Long orcamentoId) {
         return entityManager.createQuery(
                         "select i from ItemOrcamentoEntity i where i.orcamentoId = :orcamentoId order by i.id",

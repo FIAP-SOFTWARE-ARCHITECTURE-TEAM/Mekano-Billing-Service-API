@@ -1,0 +1,258 @@
+{
+  "info": {
+    "name": "Mekano Billing - Mercado Pago",
+    "description": "Fluxo do recurso /api/v4/mercado-pago (Orders API com QR Code dinâmico). Use um gateway fake/dev para simular sem chamadas externas. Identificadores: pedidoUuid/uuid = UUID interno do pedido no Billing; mercadoPagoOrderId = ID da order no Mercado Pago; orcamentoUuid = UUID interno do orçamento; ordemServicoUuid = UUID da OS no serviço de OS.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8083/api/v4" },
+    { "key": "ordemServicoUuid", "value": "11111111-1111-1111-1111-111111111111" },
+    { "key": "orcamentoUuid", "value": "" },
+    { "key": "pedidoUuid", "value": "" },
+    { "key": "mercadoPagoOrderId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Orçamento de teste",
+      "item": [
+        {
+          "name": "Criar orçamento vinculado à OS",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/orcamentos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"descricao\": \"Serviço Mercado Pago\",\n  \"ordemServicoUuid\": \"{{ordemServicoUuid}}\",\n  \"itens\": [\n    { \"descricao\": \"Mão de obra\", \"quantidade\": 1, \"valorUnitario\": 150.00 }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('orcamentoUuid', pm.response.json().uuid);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprovar orçamento",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/orcamentos/{{orcamentoUuid}}/aprovar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pedido de pagamento",
+      "item": [
+        {
+          "name": "Criar pedido por orçamento",
+          "request": {
+            "method": "POST",
+            "description": "Informe orcamentoUuid OU ordemServicoUuid (ao menos um). Neste item usamos apenas o UUID interno do orçamento; o Billing deriva a OS do orçamento.",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/mercado-pago/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orcamentoUuid\": \"{{orcamentoUuid}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('QR dinâmico aguardando pagamento', () => {",
+                  "  pm.expect(body.tipo).to.eql('qr');",
+                  "  pm.expect(body.modo).to.eql('dynamic');",
+                  "  pm.expect(body.status).to.eql('AGUARDANDO_PAGAMENTO');",
+                  "});",
+                  "pm.collectionVariables.set('pedidoUuid', body.uuid);",
+                  "pm.collectionVariables.set('mercadoPagoOrderId', body.mercadoPagoOrderId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar pedido por UUID da OS",
+          "request": {
+            "method": "POST",
+            "description": "Alternativa ao orçamento: informe apenas o UUID da OS no serviço de OS. O Billing localiza o único orçamento APROVADO dessa OS (0 => 404, mais de um => 409).",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/mercado-pago/pedidos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ordemServicoUuid\": \"{{ordemServicoUuid}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Consultar pedido",
+          "request": {
+            "method": "GET",
+            "description": "O pedidoUuid é o UUID interno do pedido no Billing (campo uuid da resposta de criação), não o mercadoPagoOrderId.",
+            "url": "{{baseUrl}}/mercado-pago/pedidos/{{pedidoUuid}}"
+          }
+        },
+        {
+          "name": "Listar pedidos da OS",
+          "request": {
+            "method": "GET",
+            "description": "O ordemServicoUuid é o UUID da OS no serviço de OS, não o UUID do pedido nem o do orçamento.",
+            "url": "{{baseUrl}}/mercado-pago/pedidos?ordemServicoUuid={{ordemServicoUuid}}"
+          }
+        },
+        {
+          "name": "Baixar QR Code PNG",
+          "request": {
+            "method": "GET",
+            "description": "Gera o PNG a partir do qrData do pedido. size deve estar entre 100 e 1000 (padrão 320).",
+            "url": "{{baseUrl}}/mercado-pago/pedidos/{{pedidoUuid}}/qrcode.png?size=320"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 PNG', () => pm.response.to.have.status(200));",
+                  "pm.test('content-type imagem', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sincronizar com Mercado Pago",
+          "request": {
+            "method": "POST",
+            "description": "Consulta o Mercado Pago pelo mercadoPagoOrderId e atualiza o status local (PAGO, CANCELADO, EXPIRADO ou ESTORNADO). Pedidos já finalizados não são alterados.",
+            "url": "{{baseUrl}}/mercado-pago/pedidos/{{pedidoUuid}}/sincronizar"
+          }
+        },
+        {
+          "name": "Simular pagamento (fake/dev)",
+          "request": {
+            "method": "POST",
+            "description": "Somente em fake/dev/test: marca o pedido como PAGO e grava o evento no outbox. Retorna 403 quando a simulação está desabilitada.",
+            "url": "{{baseUrl}}/mercado-pago/pedidos/{{pedidoUuid}}/simular-pagamento"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('pedido pago', () => pm.expect(pm.response.json().status).to.eql('PAGO'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tentar novamente",
+          "request": {
+            "method": "POST",
+            "description": "Reprocessa a criação da order no Mercado Pago quando o pedido está PENDENTE ou FALHA (por exemplo, após timeout). Outros status retornam 409.",
+            "url": "{{baseUrl}}/mercado-pago/pedidos/{{pedidoUuid}}/tentar-novamente"
+          }
+        },
+        {
+          "name": "Cancelar pedido",
+          "request": {
+            "method": "POST",
+            "description": "Cancela a order no Mercado Pago (quando há mercadoPagoOrderId) e marca o pedido como CANCELADO. Pedidos PAGO, EXPIRADO ou ESTORNADO retornam 409.",
+            "url": "{{baseUrl}}/mercado-pago/pedidos/{{pedidoUuid}}/cancelar"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Webhook",
+      "item": [
+        {
+          "name": "Notificação de pedido processado",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/mercado-pago/webhooks",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"order\",\n  \"action\": \"order.processed\",\n  \"data\": { \"id\": \"{{mercadoPagoOrderId}}\" }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Consultas somente leitura",
+      "item": [
+        {
+          "name": "Configuração",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/mercado-pago/configuracao"
+          }
+        },
+        {
+          "name": "Listar todas as lojas",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/mercado-pago/lojas"
+          }
+        },
+        {
+          "name": "Listar lojas por external_id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/mercado-pago/lojas?external_id=LOJA-TESTE"
+          }
+        },
+        {
+          "name": "Listar todos os caixas (POS)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/mercado-pago/pos"
+          }
+        },
+        {
+          "name": "Listar caixas (POS) por external_id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/mercado-pago/pos?external_id=POS-TESTE"
+          }
+        },
+        {
+          "name": "Listar caixas (POS) por external_store_id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/mercado-pago/pos?external_store_id=LOJA-TESTE"
+          }
+        }
+      ]
+    }
+  ]
+}

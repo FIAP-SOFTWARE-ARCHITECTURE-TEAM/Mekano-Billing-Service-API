@@ -12,7 +12,31 @@ docker compose ps
 curl.exe -fsS http://localhost:8083/q/health/ready
 ```
 
-O Compose inicia somente `billing-api` e `billing-db`, em rede privada e volume `billing_db_data` próprios. A API aguarda o healthcheck do PostgreSQL; Flyway aplica V1–V4 no startup. Rotas de negócio ficam sob `http://localhost:8083/api/v4`; OpenAPI/Swagger em `/q/openapi` e `/q/swagger-ui`.
+O Compose inicia somente `billing-api` e `billing-db`, em rede privada e volume `billing_db_data` próprios. A API aguarda o healthcheck do PostgreSQL; Flyway aplica V1–V5 no startup. Rotas de negócio ficam sob `http://localhost:8083/api/v4`; OpenAPI/Swagger em `/q/openapi` e `/q/swagger-ui`.
+
+## Mercado Pago local
+
+Nos perfis `dev`/`test` o gateway padrão é `fake`: não há chamadas externas e `simular-pagamento`
+fica habilitado. O Compose roda com `QUARKUS_PROFILE=prod` e, sem `.env`, usa `mercado-pago` com
+simulação desabilitada. Para simular localmente no Compose sem credenciais, crie o `.env` a partir
+de `.env.example` (que já define `MERCADO_PAGO_GATEWAY=fake`).
+
+Para usar a Orders API real no Compose, preencha no `.env`:
+
+```env
+MERCADO_PAGO_GATEWAY=mercado-pago
+MERCADO_PAGO_ACCESS_TOKEN=...
+MERCADO_PAGO_EXTERNAL_POS_ID=...
+MERCADO_PAGO_NOTIFICATION_URL=https://<subdominio>.ngrok-free.app/api/v4/mercado-pago/webhooks
+MERCADO_PAGO_WEBHOOK_SECRET=...
+MERCADO_PAGO_PERMITIR_SIMULACAO=false
+```
+
+O webhook exige URL pública. Em desenvolvimento, suba `ngrok http 8083`, cadastre a URL gerada no
+painel da aplicação no Mercado Pago e replique-a em `MERCADO_PAGO_NOTIFICATION_URL` (usada apenas
+para conferência em `/configuracao`; a Orders API não recebe a URL no corpo da order). O token nunca
+deve ser commitado; `.env` é ignorado pelo git. Consulte
+[`08-integracao-mercado-pago.md`](08-integracao-mercado-pago.md).
 
 Para build/teste sem Compose, execute `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração iniciam PostgreSQL 16 via DevServices e requerem Docker.
 
