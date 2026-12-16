@@ -71,3 +71,15 @@ docker-compose.override.yml
 *.rej
 ~$*
 
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+backend.hcl
+!backend.hcl.example
+*.tfplan
+crash.log
+
+

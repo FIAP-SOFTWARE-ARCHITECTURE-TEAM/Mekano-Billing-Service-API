@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mekano-billing-service
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /api/v4$1$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /api/billing(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: mekano-billing-service
+                port:
+                  number: 80
