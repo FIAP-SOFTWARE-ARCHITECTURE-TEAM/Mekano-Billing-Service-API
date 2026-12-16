@@ -79,6 +79,43 @@ Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -
 
 O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose down -v` apaga permanentemente o volume local próprio do Billing; não deve ser executado contra recursos compartilhados ou ambientes externos.
 
+## Infraestrutura e Deploy (AWS / EKS)
+
+A infraestrutura e o deploy são separados em stacks independentes integrados à infra compartilhada (VPC e EKS descobertos via `data` sources) e aos recursos de mensageria do `Mekano-OS-Service-API` (`os-events.fifo` e `os-inbound.fifo`), seguindo o padrão do ecossistema Mekano:
+
+| Diretório | Escopo | Execução |
+|---|---|---|
+| `terraform/database/` | RDS PostgreSQL 16 exclusivo (`mekano_billing`), SG, Subnet Group e Secrets Manager (`mekano/<env>/mekano-billing-service/db`) | Manual ou via [infra-database.yml](.github/workflows/infra-database.yml) |
+| `terraform/app/` | Fila SQS FIFO (`billing-os-events.fifo` + DLQ), assinatura em `os-events.fifo` (filtro `DiagnosticoFinalizado`) e IAM Role (IRSA com envio para `os-inbound.fifo`) | Automático no [cd.yml](.github/workflows/cd.yml) |
+| `k8s/` | Manifests Kubernetes com Kustomize (`ServiceAccount`, `ConfigMap`, `Deployment`, `Service`, `Ingress` `/api/billing -> /api/v4`, `HPA`) | Automático no [cd.yml](.github/workflows/cd.yml) |
+
+### Execução manual (opcional)
+
+> Pré-requisitos: VPC e cluster EKS compartilhados provisionados e stack `terraform/app` do `Mekano-OS-Service-API` já aplicada (`os-events.fifo` e `os-inbound.fifo`).
+
+```bash
+# 1. Banco de dados (rodar primeiro)
+cd terraform/database
+cp backend.hcl.example backend.hcl && cp terraform.tfvars.example terraform.tfvars
+terraform init -backend-config=backend.hcl
+terraform apply
+
+# 2. Recursos AWS da aplicação (SQS, assinatura SNS e IRSA)
+cd ../app
+cp backend.hcl.example backend.hcl && cp terraform.tfvars.example terraform.tfvars
+terraform init -backend-config=backend.hcl
+terraform apply
+
+# 3. Deploy no EKS
+aws eks update-kubeconfig --name mekano-shared-eks --region us-east-1
+kubectl apply -k ../../k8s/overlays/prod
+```
+
+### Secrets e Variables no GitHub Actions
+
+- **Secrets:** `GHCR_PULL_TOKEN` (PAT com `read:packages`), `MERCADO_PAGO_ACCESS_TOKEN` (opcional em modo `fake`), `MERCADO_PAGO_WEBHOOK_SECRET` (opcional)
+- **Variables:** `AWS_ROLE_ARN` (OIDC), `AWS_REGION`, `VPC_NAME`, `EKS_CLUSTER_NAME`, `K8S_NAMESPACE`, `TF_STATE_BUCKET`, `GHCR_PULL_USER`, `MERCADO_PAGO_GATEWAY`, `MERCADO_PAGO_PERMITIR_SIMULACAO`, `MERCADO_PAGO_USER_ID`, `MERCADO_PAGO_EXTERNAL_POS_ID`, `MERCADO_PAGO_NOTIFICATION_URL`
+
 ## Documentação
 
 - [Índice de documentos](docs/README.md)

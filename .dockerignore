@@ -1,0 +1,13 @@
+*
+!.mvn/**
+!mvnw
+!mvnw.cmd
+!pom.xml
+!billing-domain/pom.xml
+!billing-domain/src/**
+!billing-application/pom.xml
+!billing-application/src/**
+!billing-infrastructure/pom.xml
+!billing-infrastructure/src/**
+!billing-rest/pom.xml
+!billing-rest/src/**

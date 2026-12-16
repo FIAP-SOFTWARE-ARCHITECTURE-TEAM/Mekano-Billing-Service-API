@@ -1,0 +1,222 @@
+name: CD
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Ambiente de deploy'
+        required: true
+        default: 'prod'
+        type: choice
+        options:
+          - dev
+          - hml
+          - prod
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  IMAGE_NAME: ghcr.io/fiap-software-architecture-team/mekano-billing-service
+  DEPLOY_ENV: ${{ inputs.environment || 'prod' }}
+  K8S_NAMESPACE: ${{ vars.K8S_NAMESPACE || 'mekano' }}
+
+jobs:
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set image tag
+        id: meta
+        run: echo "tag=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}
+            ${{ env.IMAGE_NAME }}:latest
+
+  infra-app:
+    name: Terraform AWS App (${{ inputs.environment || 'prod' }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'prod' }}
+    outputs:
+      irsa_role_arn: ${{ steps.tf_outputs.outputs.irsa_role_arn }}
+      sqs_inbound_queue_url: ${{ steps.tf_outputs.outputs.sqs_inbound_queue_url }}
+      os_inbound_queue_url: ${{ steps.tf_outputs.outputs.os_inbound_queue_url }}
+    defaults:
+      run:
+        working-directory: terraform/app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.10.5'
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET || 'mekano-terraform-state-us-east-1' }}" \
+            -backend-config="key=services/billing-service/${{ env.DEPLOY_ENV }}/app/terraform.tfstate" \
+            -backend-config="region=${{ env.AWS_REGION }}" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="encrypt=true"
+
+      - name: Terraform Apply (SQS, SNS Subscription, IRSA)
+        run: |
+          VAR_FILE_FLAG=""
+          if [ -f "env/${{ env.DEPLOY_ENV }}.tfvars" ]; then
+            VAR_FILE_FLAG="-var-file=env/${{ env.DEPLOY_ENV }}.tfvars"
+          fi
+          terraform apply -input=false -auto-approve \
+            ${VAR_FILE_FLAG} \
+            -var="environment=${{ env.DEPLOY_ENV }}" \
+            -var="eks_cluster_name=${{ vars.EKS_CLUSTER_NAME || 'mekano-eks' }}" \
+            -var="k8s_namespace=${{ env.K8S_NAMESPACE }}"
+
+      - name: Export Terraform Outputs
+        id: tf_outputs
+        run: |
+          echo "irsa_role_arn=$(terraform output -raw irsa_role_arn)" >> "$GITHUB_OUTPUT"
+          echo "sqs_inbound_queue_url=$(terraform output -raw sqs_inbound_queue_url)" >> "$GITHUB_OUTPUT"
+          echo "os_inbound_queue_url=$(terraform output -raw os_inbound_queue_url)" >> "$GITHUB_OUTPUT"
+
+  deploy-k8s:
+    name: Deploy to EKS (${{ inputs.environment || 'prod' }})
+    needs: [build-and-push, infra-app]
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'prod' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig \
+            --name "${{ vars.EKS_CLUSTER_NAME || 'mekano-eks' }}" \
+            --region "${{ env.AWS_REGION }}"
+
+      - name: Sync Secret from AWS Secrets Manager
+        env:
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          GHCR_PULL_USER: ${{ vars.GHCR_PULL_USER || github.actor }}
+          MERCADO_PAGO_ACCESS_TOKEN: ${{ secrets.MERCADO_PAGO_ACCESS_TOKEN }}
+          MERCADO_PAGO_WEBHOOK_SECRET: ${{ secrets.MERCADO_PAGO_WEBHOOK_SECRET }}
+        run: |
+          if [ -z "$GHCR_PULL_TOKEN" ]; then
+            echo "Erro: secret GHCR_PULL_TOKEN não configurado no GitHub (PAT classic com permissão read:packages)." >&2
+            exit 1
+          fi
+          kubectl create namespace "${{ env.K8S_NAMESPACE }}" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl create secret docker-registry ghcr-pull-secret \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --docker-server=ghcr.io \
+            --docker-username="$GHCR_PULL_USER" \
+            --docker-password="$GHCR_PULL_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          SECRET_JSON=$(aws secretsmanager get-secret-value \
+            --secret-id "mekano/${{ env.DEPLOY_ENV }}/mekano-billing-service/db" \
+            --query SecretString \
+            --output text)
+          BILLING_DB_URL=$(echo "$SECRET_JSON" | jq -r '.jdbc_url')
+          BILLING_DB_USER=$(echo "$SECRET_JSON" | jq -r '.username')
+          BILLING_DB_PASSWORD=$(echo "$SECRET_JSON" | jq -r '.password')
+
+          kubectl create secret generic mekano-billing-service-secret \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --from-literal=BILLING_DB_URL="$BILLING_DB_URL" \
+            --from-literal=BILLING_DB_USER="$BILLING_DB_USER" \
+            --from-literal=BILLING_DB_PASSWORD="$BILLING_DB_PASSWORD" \
+            --from-literal=MERCADO_PAGO_ACCESS_TOKEN="${MERCADO_PAGO_ACCESS_TOKEN:-}" \
+            --from-literal=MERCADO_PAGO_WEBHOOK_SECRET="${MERCADO_PAGO_WEBHOOK_SECRET:-}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply Kustomize manifests
+        run: |
+          TARGET_DIR="k8s/base"
+          if [ -d "k8s/overlays/${{ env.DEPLOY_ENV }}" ]; then
+            TARGET_DIR="k8s/overlays/${{ env.DEPLOY_ENV }}"
+          fi
+
+          kubectl apply -k "$TARGET_DIR"
+
+          kubectl annotate serviceaccount mekano-billing-service \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --overwrite \
+            "eks.amazonaws.com/role-arn=${{ needs.infra-app.outputs.irsa_role_arn }}"
+
+          CONFIG_PATCH=$(jq -n \
+            --arg aws_region "${{ env.AWS_REGION }}" \
+            --arg inbound_queue_url "${{ needs.infra-app.outputs.sqs_inbound_queue_url }}" \
+            --arg os_inbound_queue_url "${{ needs.infra-app.outputs.os_inbound_queue_url }}" \
+            --arg mp_gateway "${{ vars.MERCADO_PAGO_GATEWAY || 'mercado-pago' }}" \
+            --arg mp_sim "${{ vars.MERCADO_PAGO_PERMITIR_SIMULACAO || 'false' }}" \
+            --arg mp_user_id "${{ vars.MERCADO_PAGO_USER_ID || '' }}" \
+            --arg mp_pos_id "${{ vars.MERCADO_PAGO_EXTERNAL_POS_ID || '' }}" \
+            --arg mp_notif_url "${{ vars.MERCADO_PAGO_NOTIFICATION_URL || '' }}" \
+            '{
+              data: {
+                AWS_REGION: $aws_region,
+                BILLING_OS_EVENTS_QUEUE_URL: $inbound_queue_url,
+                OS_INBOUND_QUEUE_URL: $os_inbound_queue_url,
+                MERCADO_PAGO_GATEWAY: $mp_gateway,
+                MERCADO_PAGO_PERMITIR_SIMULACAO: $mp_sim,
+                MERCADO_PAGO_USER_ID: $mp_user_id,
+                MERCADO_PAGO_EXTERNAL_POS_ID: $mp_pos_id,
+                MERCADO_PAGO_NOTIFICATION_URL: $mp_notif_url
+              }
+            }')
+
+          kubectl patch configmap mekano-billing-service-config \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --type merge \
+            -p "$CONFIG_PATCH"
+
+          kubectl set image deployment/mekano-billing-service \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            mekano-billing-service="${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }}"
+
+          kubectl rollout status deployment/mekano-billing-service \
+            --namespace "${{ env.K8S_NAMESPACE }}" \
+            --timeout=180s
