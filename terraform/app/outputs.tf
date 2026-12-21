@@ -22,3 +22,8 @@ output "irsa_role_arn" {
   description = "ARN da IAM Role (IRSA) vinculada ao ServiceAccount no EKS."
   value       = aws_iam_role.billing_service.arn
 }
+
+output "sqs_inbound_dlq_url" {
+  description = "URL da DLQ SQS FIFO billing-os-events-dlq (BILLING_OS_EVENTS_DLQ_URL: destino das mensagens inválidas)."
+  value       = aws_sqs_queue.billing_os_events_dlq.url
+}

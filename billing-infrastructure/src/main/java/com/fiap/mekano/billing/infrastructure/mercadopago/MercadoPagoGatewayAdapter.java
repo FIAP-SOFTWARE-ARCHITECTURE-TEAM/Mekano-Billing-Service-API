@@ -15,6 +15,7 @@ import jakarta.ws.rs.core.Response;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 public class MercadoPagoGatewayAdapter implements MercadoPagoGatewayPort {
@@ -77,6 +78,15 @@ public class MercadoPagoGatewayAdapter implements MercadoPagoGatewayPort {
     }
 
     @Override
+    public void estornarPedido(String orderId) {
+        try {
+            ordersClient.estornar(autorizacao(), "MEKANO_REFUND_" + orderId, orderId);
+        } catch (WebApplicationException | ProcessingException exception) {
+            throw falha("estornar pedido", exception);
+        }
+    }
+
+    @Override
     public String listarPos(String externalId, String externalStoreId) {
         try {
             JsonNode resposta = posClient.listarPos(
@@ -134,7 +144,7 @@ public class MercadoPagoGatewayAdapter implements MercadoPagoGatewayPort {
     }
 
     private String formatarExpiracao(LocalDateTime expiraEm) {
-        long minutos = Duration.between(LocalDateTime.now(), expiraEm).toMinutes();
+        long minutos = Duration.between(LocalDateTime.now(ZoneOffset.UTC), expiraEm).toMinutes();
         return "PT" + Math.max(1, minutos) + "M";
     }
 

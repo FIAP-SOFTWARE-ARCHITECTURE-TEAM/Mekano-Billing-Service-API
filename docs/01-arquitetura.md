@@ -15,22 +15,32 @@ billing-infrastructure ──> billing-domain
 billing-rest ──> application + infrastructure
 ```
 
-`OrcamentoService` e `PagamentoService` são beans CDI com constructor injection. Escritas são transacionais na camada de aplicação. Os adapters concretos implementam `OrcamentoRepositoryPort`, `PagamentoRepositoryPort` e `PagamentoConfirmadoOutboxPort`; mappers convertem o domínio para JPA sem adicionar anotações de persistência ao domínio.
+`OrcamentoService` e `PagamentoService` são beans CDI com constructor injection. Escritas são transacionais na camada de aplicação. Os adapters concretos implementam `OrcamentoRepositoryPort`, `PagamentoRepositoryPort` e `OutboxEventPort`; mappers convertem o domínio para JPA sem adicionar anotações de persistência ao domínio.
 
 ## Persistência e ownership
 
 - Banco PostgreSQL 16 exclusivo; Hibernate ORM/Panache e Flyway (`migrate-at-start=true`, schema gerenciado apenas pelas migrations).
-- Histórico local começa em V1 e termina atualmente em V4: orçamentos, itens, pagamentos e outbox.
+- Histórico local começa em V1 e termina atualmente em V10.
 - A FK de itens aponta para orçamento; a FK de pagamento aponta para orçamento dentro do Billing. `ordem_servico_uuid` e referências do gateway não têm FK cross-service.
-- Confirmação manual salva estado do pagamento e evento `PagamentoConfirmadoEvent` como JSONB persistente `PENDING` na mesma transação. A referência externa é registrada pelo operador; o Billing não consulta nem verifica um gateway. Não há publisher, broker ou webhook nesta etapa.
+- Confirmação manual salva estado do pagamento e evento `PagamentoConfirmadoEvent` como JSONB persistente `PENDING` na mesma transação. A referência externa é registrada pelo operador; o Billing não consulta nem verifica um gateway. O relay do outbox publica os eventos em `os-inbound.fifo`.
 - `iniciar` bloqueia pessimisticamente a linha do orçamento; `confirmar` bloqueia a linha do pagamento. Os locks de banco vivem nos adapters JPA e são mantidos pela transação do caso de uso para serializar retries concorrentes.
 - O Billing não cria tabela de OS nem atualiza status da OS.
 
 ## API e estado de autenticação
 
-O prefixo é `/api/v4`; contratos HTTP estão em [`README.md`](../README.md). Todos os endpoints estão públicos neste estágio; o Billing não tem serviço de identidade e não aplica autenticação ou autorização.
+O prefixo é `/api/v4`; contratos HTTP estão em [`README.md`](../README.md). Os endpoints exigem JWT EdDSA válido (`iss`/`aud` `mekano-api`) e o perfil da rota (`specs/SECURITY.md` §2); só o webhook do Mercado Pago é público, protegido pela assinatura `x-signature`. Erros seguem `application/problem+json`: entrada inválida `400`, não autenticado `401`, perfil insuficiente `403`, inexistente `404` e conflito de estado `409` (o Billing não devolve `422`, ADR-004).
 
-Como referência do monólito, a consulta GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID; criação de orçamento no Billing não tinha equivalente legado. A política legada para confirmação de pagamento era `admin`/`financeiro` (`OrdemDeServicoResource.confirmarPagamento`; AGENTS.md registra a mesma política para `PagamentoResource`). Esses dados são apenas referência e não representam enforcement atual.
+Perfis por rota (claim `groups`; o administrador herda recepcionista e mecânico, e o cliente só acessa os próprios registros):
+
+| Rotas | Perfis |
+|---|---|
+| Criar orçamento | recepcionista, serviço (`service:*`) |
+| Consultar orçamento | recepcionista, mecânico, cliente |
+| Aprovar e reprovar orçamento | cliente |
+| Emitir adendo | mecânico |
+| Iniciar e confirmar pagamento; sincronizar e cancelar pedido | recepcionista |
+| Consultar pagamento; criar, consultar, repetir pedido e QR | recepcionista, cliente |
+| Simular pagamento, POS, lojas e configuração | administrador |
 
 ## Stack e runtime
 
@@ -38,4 +48,4 @@ Java 17, Quarkus 3.36.0, Hibernate ORM/Panache, Flyway, PostgreSQL 16, REST Jack
 
 ## Limites e próximos passos
 
-Sem consulta a OS/cliente/catálogo, emissão de WhatsApp, dependência da Evolution, webhook ou broker. T7 (BDD/Postman) está documentada em [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md); T8 (quality/coverage gates) e T9 (Evolution) continuam pendentes.
+A onda 5 acrescentou a consulta à OS, o outbox com relay para `os-inbound.fifo`, o consumo de `billing-os-events.fifo`, os avisos por WhatsApp (Evolution) e o gate de cobertura de 80%. Sonar segue pendente.

@@ -2,9 +2,12 @@ package com.fiap.mekano.billing.domain.model;
 
 import com.fiap.mekano.billing.domain.event.PagamentoConfirmadoEvent;
 import com.fiap.mekano.billing.domain.exception.DomainException;
+import com.fiap.mekano.billing.domain.exception.EstadoInvalidoException;
+import com.fiap.mekano.billing.domain.exception.ValidacaoException;
 import com.fiap.mekano.billing.domain.valueobject.Dinheiro;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 /**
@@ -48,10 +51,10 @@ public final class PedidoPagamento {
                             LocalDateTime atualizadoEm, LocalDateTime pagoEm, LocalDateTime expiraEm,
                             LocalDateTime ultimaSincronizacaoEm) {
         if (uuid == null || orcamentoUuid == null || valor == null || status == null || criadoEm == null) {
-            throw new DomainException("identificadores, valor, status e data de criação são obrigatórios");
+            throw new ValidacaoException("identificadores, valor, status e data de criação são obrigatórios");
         }
         if (valor.ehZero()) {
-            throw new DomainException("valor do pedido de pagamento deve ser maior que zero");
+            throw new ValidacaoException("valor do pedido de pagamento deve ser maior que zero");
         }
         this.uuid = uuid;
         this.orcamentoUuid = orcamentoUuid;
@@ -76,7 +79,7 @@ public final class PedidoPagamento {
     public static PedidoPagamento criar(UUID orcamentoUuid, UUID ordemServicoUuid, Dinheiro valor,
                                         String descricao) {
         UUID uuid = UUID.randomUUID();
-        LocalDateTime agora = LocalDateTime.now();
+        LocalDateTime agora = LocalDateTime.now(ZoneOffset.UTC);
         String referencia = PREFIXO_REFERENCIA + uuid;
         return new PedidoPagamento(
                 uuid,
@@ -139,7 +142,7 @@ public final class PedidoPagamento {
 
     public void atualizarStatusGateway(String statusDetail) {
         this.statusDetail = normalizarOpcional(statusDetail);
-        this.ultimaSincronizacaoEm = LocalDateTime.now();
+        this.ultimaSincronizacaoEm = LocalDateTime.now(ZoneOffset.UTC);
         atualizar();
     }
 
@@ -152,10 +155,10 @@ public final class PedidoPagamento {
             return null;
         }
         if (status != StatusPedidoPagamento.AGUARDANDO_PAGAMENTO) {
-            throw new DomainException("não é possível confirmar pedido de pagamento com status " + status);
+            throw new EstadoInvalidoException("não é possível confirmar pedido de pagamento com status " + status);
         }
         this.statusDetail = normalizarOpcional(statusDetail);
-        this.pagoEm = LocalDateTime.now();
+        this.pagoEm = LocalDateTime.now(ZoneOffset.UTC);
         this.ultimaSincronizacaoEm = this.pagoEm;
         this.erroMensagem = null;
         this.status = StatusPedidoPagamento.PAGO;
@@ -169,7 +172,7 @@ public final class PedidoPagamento {
             return;
         }
         if (!status.permiteRetentativa() && status != StatusPedidoPagamento.AGUARDANDO_PAGAMENTO) {
-            throw new DomainException("não é possível cancelar pedido de pagamento com status " + status);
+            throw new EstadoInvalidoException("não é possível cancelar pedido de pagamento com status " + status);
         }
         this.status = StatusPedidoPagamento.CANCELADO;
         atualizar();
@@ -180,7 +183,7 @@ public final class PedidoPagamento {
             return;
         }
         if (status != StatusPedidoPagamento.AGUARDANDO_PAGAMENTO) {
-            throw new DomainException("não é possível expirar pedido de pagamento com status " + status);
+            throw new EstadoInvalidoException("não é possível expirar pedido de pagamento com status " + status);
         }
         this.status = StatusPedidoPagamento.EXPIRADO;
         atualizar();
@@ -191,7 +194,7 @@ public final class PedidoPagamento {
             return;
         }
         if (status != StatusPedidoPagamento.PAGO) {
-            throw new DomainException("não é possível estornar pedido de pagamento com status " + status);
+            throw new EstadoInvalidoException("não é possível estornar pedido de pagamento com status " + status);
         }
         this.status = StatusPedidoPagamento.ESTORNADO;
         atualizar();
@@ -212,12 +215,12 @@ public final class PedidoPagamento {
 
     private void exigirProcessavel(String operacao) {
         if (!status.permiteRetentativa()) {
-            throw new DomainException("não é possível " + operacao + " pedido de pagamento com status " + status);
+            throw new EstadoInvalidoException("não é possível " + operacao + " pedido de pagamento com status " + status);
         }
     }
 
     private void atualizar() {
-        this.atualizadoEm = LocalDateTime.now();
+        this.atualizadoEm = LocalDateTime.now(ZoneOffset.UTC);
     }
 
     private void validarEstado() {
@@ -225,17 +228,17 @@ public final class PedidoPagamento {
                 || status == StatusPedidoPagamento.ESTORNADO;
         if (exigeDadosDePagamento) {
             if (mercadoPagoOrderId == null || pagoEm == null) {
-                throw new DomainException("pedido pago/estornado exige identificador do Mercado Pago "
+                throw new ValidacaoException("pedido pago/estornado exige identificador do Mercado Pago "
                         + "e data de pagamento");
             }
         } else if (pagoEm != null) {
-            throw new DomainException("pedido não pago não pode possuir data de pagamento");
+            throw new ValidacaoException("pedido não pago não pode possuir data de pagamento");
         }
     }
 
     private static String validarDescricao(String descricao) {
         if (descricao == null || descricao.isBlank()) {
-            throw new DomainException("descrição do pedido de pagamento é obrigatória");
+            throw new ValidacaoException("descrição do pedido de pagamento é obrigatória");
         }
         String normalizada = descricao.strip();
         if (normalizada.length() > TAMANHO_MAXIMO_DESCRICAO) {
@@ -246,25 +249,25 @@ public final class PedidoPagamento {
 
     private static String validarReferencia(String referencia) {
         if (referencia == null || referencia.isBlank()) {
-            throw new DomainException("referência externa do pedido de pagamento é obrigatória");
+            throw new ValidacaoException("referência externa do pedido de pagamento é obrigatória");
         }
         String normalizada = referencia.strip();
         if (normalizada.length() > 64) {
-            throw new DomainException("referência externa do pedido de pagamento excede 64 caracteres");
+            throw new ValidacaoException("referência externa do pedido de pagamento excede 64 caracteres");
         }
         return normalizada;
     }
 
     private static String validarChaveIdempotencia(String chave) {
         if (chave == null || chave.isBlank()) {
-            throw new DomainException("chave de idempotência do pedido de pagamento é obrigatória");
+            throw new ValidacaoException("chave de idempotência do pedido de pagamento é obrigatória");
         }
         return chave.strip();
     }
 
     private static String validarIdentificadorGateway(String identificador) {
         if (identificador == null || identificador.isBlank()) {
-            throw new DomainException("identificador do pedido no Mercado Pago é obrigatório");
+            throw new ValidacaoException("identificador do pedido no Mercado Pago é obrigatório");
         }
         return identificador.strip();
     }

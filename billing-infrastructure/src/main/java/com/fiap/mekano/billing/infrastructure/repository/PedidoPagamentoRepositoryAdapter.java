@@ -54,7 +54,12 @@ public class PedidoPagamentoRepositoryAdapter implements PedidoPagamentoReposito
 
     @Override
     public Optional<PedidoPagamento> findByOrcamentoUuid(UUID orcamentoUuid) {
-        return consultar("p.orcamentoUuid = :valor", orcamentoUuid)
+        // Mais recente primeiro: o orçamento pode ter vários pedidos ao longo do tempo (RN-025).
+        return entityManager.createQuery(
+                        "select p from PedidoPagamentoEntity p where p.orcamentoUuid = :valor "
+                                + "order by p.criadoEm desc, p.id desc", PedidoPagamentoEntity.class)
+                .setParameter("valor", orcamentoUuid)
+                .setMaxResults(1)
                 .getResultStream()
                 .findFirst()
                 .map(mapper::toDomain);

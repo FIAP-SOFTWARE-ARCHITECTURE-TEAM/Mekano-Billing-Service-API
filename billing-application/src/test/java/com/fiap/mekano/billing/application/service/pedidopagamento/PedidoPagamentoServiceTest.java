@@ -10,7 +10,8 @@ import com.fiap.mekano.billing.domain.model.PedidoPagamento;
 import com.fiap.mekano.billing.domain.model.StatusPedidoPagamento;
 import com.fiap.mekano.billing.domain.port.out.MercadoPagoGatewayPort;
 import com.fiap.mekano.billing.domain.port.out.OrcamentoRepositoryPort;
-import com.fiap.mekano.billing.domain.port.out.PagamentoConfirmadoOutboxPort;
+import com.fiap.mekano.billing.application.service.pagamento.PagamentoEfeitos;
+import com.fiap.mekano.billing.domain.port.out.PagamentoRepositoryPort;
 import com.fiap.mekano.billing.domain.port.out.PedidoPagamentoRepositoryPort;
 import com.fiap.mekano.billing.domain.valueobject.Dinheiro;
 import com.fiap.mekano.billing.domain.valueobject.Quantidade;
@@ -31,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -50,7 +51,10 @@ class PedidoPagamentoServiceTest {
     MercadoPagoGatewayPort gateway;
 
     @Mock
-    PagamentoConfirmadoOutboxPort outboxPort;
+    PagamentoEfeitos outboxPort;
+
+    @Mock
+    PagamentoRepositoryPort pagamentoRepository;
 
     @Mock
     Event<PedidoPagamentoCriadoEvent> pedidoCriadoEvent;
@@ -60,7 +64,7 @@ class PedidoPagamentoServiceTest {
     @BeforeEach
     void setUp() {
         service = new PedidoPagamentoService(
-                orcamentoRepository, pedidoRepository, gateway, outboxPort, pedidoCriadoEvent);
+                orcamentoRepository, pedidoRepository, pagamentoRepository, gateway, outboxPort, pedidoCriadoEvent);
     }
 
     @Test
@@ -127,7 +131,7 @@ class PedidoPagamentoServiceTest {
         DomainException exception = assertThrows(DomainException.class,
                 () -> service.criar(null, null));
 
-        assertEquals(422, exception.getStatus());
+        assertEquals(400, exception.getStatus());
         verifyNoMoreInteractions(orcamentoRepository, pedidoRepository);
     }
 
@@ -177,8 +181,8 @@ class PedidoPagamentoServiceTest {
         PedidoPagamento sincronizado = service.sincronizar(pedido.getUuid());
 
         assertEquals(StatusPedidoPagamento.PAGO, sincronizado.getStatus());
-        verify(outboxPort).registrar(argThat(evento ->
-                ordemServicoUuid.equals(evento.ordemServicoUuid())));
+        verify(outboxPort).confirmado(eq(pedido.getOrcamentoUuid()), eq(ordemServicoUuid), eq(pedido.getUuid()),
+                eq(pedido.getValor()), any());
     }
 
     @Test

@@ -15,6 +15,11 @@ public interface MercadoPagoGatewayPort {
     void cancelarPedido(String orderId);
 
     /**
+     * Estorno total do pedido já pago (RN-023 pagamento excedente, RN-004 cancelamento da OS).
+     */
+    void estornarPedido(String orderId);
+
+    /**
      * Lista somente leitura de caixas (POS), com filtros opcionais por external_id e
      * external_store_id. Retorna o JSON bruto da API.
      */

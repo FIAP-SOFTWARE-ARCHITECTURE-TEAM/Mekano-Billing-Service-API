@@ -46,6 +46,13 @@ public class FakeMercadoPagoGateway implements MercadoPagoGatewayPort {
     }
 
     @Override
+    public void estornarPedido(String orderId) {
+        PedidoMercadoPago atual = pedidos.get(orderId);
+        pedidos.put(orderId, new PedidoMercadoPago(
+                orderId, "refunded", "refunded", atual == null ? null : atual.qrData()));
+    }
+
+    @Override
     public String listarPos(String externalId, String externalStoreId) {
         return """
                 {"paging":{"total":1,"offset":0,"limit":30},"data":[{"id":1,"name":"Caixa Fake","external_id":"%s","store_id":1,"external_store_id":"%s"}]}

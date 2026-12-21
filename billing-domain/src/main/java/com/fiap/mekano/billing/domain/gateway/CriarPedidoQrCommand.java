@@ -1,6 +1,7 @@
 package com.fiap.mekano.billing.domain.gateway;
 
 import com.fiap.mekano.billing.domain.exception.DomainException;
+import com.fiap.mekano.billing.domain.exception.ValidacaoException;
 import com.fiap.mekano.billing.domain.valueobject.Dinheiro;
 
 import java.time.LocalDateTime;
@@ -19,19 +20,19 @@ public record CriarPedidoQrCommand(
 
     public CriarPedidoQrCommand {
         if (valor == null || valor.ehZero()) {
-            throw new DomainException("valor do pedido deve ser maior que zero");
+            throw new ValidacaoException("valor do pedido deve ser maior que zero");
         }
         if (descricao == null || descricao.isBlank()) {
-            throw new DomainException("descrição do pedido é obrigatória");
+            throw new ValidacaoException("descrição do pedido é obrigatória");
         }
         if (externalReference == null || externalReference.isBlank()) {
-            throw new DomainException("referência externa do pedido é obrigatória");
+            throw new ValidacaoException("referência externa do pedido é obrigatória");
         }
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            throw new DomainException("chave de idempotência do pedido é obrigatória");
+            throw new ValidacaoException("chave de idempotência do pedido é obrigatória");
         }
         if (expiraEm == null) {
-            throw new DomainException("data de expiração do pedido é obrigatória");
+            throw new ValidacaoException("data de expiração do pedido é obrigatória");
         }
     }
 }

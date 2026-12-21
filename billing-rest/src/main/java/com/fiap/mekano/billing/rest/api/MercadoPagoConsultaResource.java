@@ -12,6 +12,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import com.fiap.mekano.billing.rest.security.Perfis;
 import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
@@ -35,6 +36,7 @@ public class MercadoPagoConsultaResource {
 
     @GET
     @Path("/pos")
+    @Perfis(Perfis.ADMINISTRADOR)
     @Operation(summary = "Lista caixas (POS) do vendedor",
             description = "Listagem dos caixas (POS) da conta do Mercado Pago. "
                     + "Os filtros são opcionais: sem eles, todos os caixas do vendedor são listados.")
@@ -50,6 +52,7 @@ public class MercadoPagoConsultaResource {
 
     @GET
     @Path("/lojas")
+    @Perfis(Perfis.ADMINISTRADOR)
     @Operation(summary = "Lista lojas do vendedor cadastrado",
             description = "Listagem das lojas cadastradas na conta do Mercado Pago. "
                     + "O filtro é opcional: sem ele, todas as lojas do vendedor são listadas.")
@@ -62,6 +65,7 @@ public class MercadoPagoConsultaResource {
 
     @GET
     @Path("/configuracao")
+    @Perfis(Perfis.ADMINISTRADOR)
     public MercadoPagoConfiguracaoResponse configuracao() {
         return new MercadoPagoConfiguracaoResponse(
                 config.gateway(),

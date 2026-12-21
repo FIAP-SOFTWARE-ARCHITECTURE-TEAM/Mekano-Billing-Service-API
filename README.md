@@ -2,7 +2,7 @@
 
 Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture. O domínio e os casos de uso centrais estão implementados.
 
-> **Estado atual:** T4–T6 entregaram persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose; T7 adicionou cenários de aceitação BDD e coleção Postman em `feature/billing-acceptance-docs`. O recurso `/api/v4/mercado-pago` integra a Orders API com QR Code dinâmico, webhook, sincronização e simulação, mantendo o `/pagamentos` manual inalterado — implementado na branch `feature/mercado-pago`, ainda sem commit, para validação manual. A suíte `verify` está verde com 73 testes. O evento de confirmação fica no outbox como JSON persistente; não há broker nem dispatcher. A chamada automática na finalização da OS depende do futuro microsserviço de OS/broker. Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Os papéis legados descritos abaixo são apenas referência. Sonar/gate de cobertura e Evolution permanecem pendentes (T8–T9).
+> **Estado atual:** T4–T6 entregaram persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose; T7 adicionou cenários de aceitação BDD e coleção Postman em `feature/billing-acceptance-docs`. O recurso `/api/v4/mercado-pago` integra a Orders API com QR Code dinâmico, webhook, sincronização e simulação, mantendo o `/pagamentos` manual inalterado — entregue em `feature/mercado-pago`. A onda 5 (`feature/billing-onda-5`) acrescentou adendos e substituição de orçamento, eventos pelo outbox com relay para `os-inbound.fifo` (ordem por OS, backoff por evento), consumo de `billing-os-events.fifo`, avisos por WhatsApp (Evolution), autenticação JWT EdDSA, login de serviço para chamar Registry e OS, estorno/alerta na compensação (CR-010) e o gate de cobertura de 80%. A evidência da última execução está em "Verificar o build".
 
 ## Missão e limites
 
@@ -16,17 +16,19 @@ O domínio permanece puro. Os serviços de aplicação são beans CDI com constr
 
 | Etapa | Situação |
 |---|---|
-| T4 — persistência/outbox | Implementada: migrations Flyway próprias V1–V5, entidades e adapters JPA; testes Quarkus com PostgreSQL 16 DevServices. |
+| T4 — persistência/outbox | Implementada: migrations Flyway próprias (hoje V1–V10), entidades e adapters JPA; testes Quarkus com PostgreSQL 16 DevServices. |
 | T5 — REST | Implementada: orçamento, pagamento manual e Mercado Pago em `/api/v4`, DTOs validados, RFC 7807 para erros de domínio/validação e testes REST Assured. |
 | T6 — runtime local | Implementada: Dockerfile fast-jar Java 17 e Compose isolado com Billing + PostgreSQL 16. |
-| T10 — Mercado Pago | Implementada em `feature/mercado-pago`: Orders API com QR dinâmico, webhook, sincronização, simulação, QR PNG e consultas somente leitura de POS/loja; suíte `verify` com 73 testes verdes. |
+| T10 — Mercado Pago | Implementada em `feature/mercado-pago`: Orders API com QR dinâmico, webhook, sincronização, simulação, QR PNG e consultas somente leitura de POS/loja. |
+| T8 — quality gates | Gate de cobertura de 80% implementado (`billing-coverage`); Sonar pendente. |
+| T9 — Evolution | Implementada na onda 5: avisos por WhatsApp, testados só com cliente simulado. |
 
 | Tecnologia | Configuração atual |
 |---|---|
 | Java | 17 |
 | Quarkus | 3.36.0 |
 | Build | Maven multi-módulo; Maven Wrapper 3.3.4 com Maven 3.9.15 |
-| Persistência | PostgreSQL 16, Hibernate ORM/Panache e Flyway V1–V5 |
+| Persistência | PostgreSQL 16, Hibernate ORM/Panache e Flyway V1–V10 |
 | Integração de pagamento | Mercado Pago Orders API (`/v1/orders`), QR dinâmico, webhook e gateway `fake` para testes |
 | Runtime local | Docker Compose: Billing API na porta 8083 e banco na 5435 |
 | CI | `./mvnw -B -ntp verify` em push de `main`/`feature/**` e pull requests para `main` |
@@ -39,25 +41,25 @@ Base local: `http://localhost:8083/api/v4`.
 
 | Método | Rota | Acesso |
 |---|---|---|
-| `POST` | `/orcamentos` | Público neste estágio |
-| `GET` | `/orcamentos/{orcamentoUuid}` | Público neste estágio; UUID interno do orçamento |
-| `POST` | `/orcamentos/{orcamentoUuid}/aprovar` | Público neste estágio, por UUID interno do orçamento |
-| `POST` | `/orcamentos/{orcamentoUuid}/reprovar` | Público neste estágio, por UUID interno do orçamento |
-| `POST` | `/pagamentos` | Público neste estágio |
-| `GET` | `/pagamentos/{pagamentoUuid}` | Público neste estágio; UUID interno do pagamento |
-| `POST` | `/pagamentos/{pagamentoUuid}/confirmar` | Público neste estágio; registro manual |
-| `POST` | `/mercado-pago/pedidos` | Público neste estágio; idempotente por orçamento (informe `orcamentoUuid` ou `ordemServicoUuid`) |
-| `GET` | `/mercado-pago/pedidos/{pedidoUuid}` | Público neste estágio; UUID interno do pedido |
-| `GET` | `/mercado-pago/pedidos?ordemServicoUuid=...` | Público neste estágio; UUID da OS no serviço de OS |
-| `GET` | `/mercado-pago/pedidos/{pedidoUuid}/qrcode.png` | Público neste estágio; PNG do QR |
-| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/sincronizar` | Público neste estágio |
-| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/tentar-novamente` | Público neste estágio |
-| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/cancelar` | Público neste estágio |
-| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/simular-pagamento` | Público em `fake`/dev/test |
+| `POST` | `/orcamentos` | Exige JWT (perfil por rota) |
+| `GET` | `/orcamentos/{orcamentoUuid}` | Exige JWT (perfil por rota); UUID interno do orçamento |
+| `POST` | `/orcamentos/{orcamentoUuid}/aprovar` | Exige JWT (perfil por rota), por UUID interno do orçamento |
+| `POST` | `/orcamentos/{orcamentoUuid}/reprovar` | Exige JWT (perfil por rota), por UUID interno do orçamento |
+| `POST` | `/pagamentos` | Exige JWT (perfil por rota) |
+| `GET` | `/pagamentos/{pagamentoUuid}` | Exige JWT (perfil por rota); UUID interno do pagamento |
+| `POST` | `/pagamentos/{pagamentoUuid}/confirmar` | Exige JWT (perfil por rota); registro manual |
+| `POST` | `/mercado-pago/pedidos` | Exige JWT (perfil por rota); idempotente por orçamento (informe `orcamentoUuid` ou `ordemServicoUuid`) |
+| `GET` | `/mercado-pago/pedidos/{pedidoUuid}` | Exige JWT (perfil por rota); UUID interno do pedido |
+| `GET` | `/mercado-pago/pedidos?ordemServicoUuid=...` | Exige JWT (perfil por rota); UUID da OS no serviço de OS |
+| `GET` | `/mercado-pago/pedidos/{pedidoUuid}/qrcode.png` | Exige JWT (perfil por rota); PNG do QR |
+| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/sincronizar` | Exige JWT (perfil por rota) |
+| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/tentar-novamente` | Exige JWT (perfil por rota) |
+| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/cancelar` | Exige JWT (perfil por rota) |
+| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/simular-pagamento` | JWT (administrador); só com gateway `fake`/dev/test |
 | `POST` | `/mercado-pago/webhooks` | Público; notificação do Mercado Pago |
-| `GET` | `/mercado-pago/pos`, `/mercado-pago/lojas`, `/mercado-pago/configuracao` | Público neste estágio; listagem somente leitura |
+| `GET` | `/mercado-pago/pos`, `/mercado-pago/lojas`, `/mercado-pago/configuracao` | Exige JWT (administrador); listagem somente leitura |
 
-Erros de domínio e validação retornam `application/problem+json`. Como referência do monólito, o GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID, e a criação atual do Billing não tinha equivalente legado. A confirmação de pagamento seguia `admin`/`financeiro` no `OrdemDeServicoResource.confirmarPagamento` (AGENTS.md registra a mesma política para `PagamentoResource`). Esses papéis são apenas contexto histórico: não são aplicados pelo Billing. Ver [arquitetura](docs/01-arquitetura.md) e [operação](docs/06-operacao-local.md).
+Erros de domínio e validação retornam `application/problem+json` (entrada inválida `400`, conflito de estado `409`; o Billing não devolve `422`, ADR-004). Os endpoints exigem JWT EdDSA válido (`iss`/`aud` `mekano-api`) e o perfil da rota, conforme `specs/SECURITY.md` §2; a regra efetiva de cada rota está nas anotações do recurso (Swagger em `/q/swagger-ui`). O webhook do Mercado Pago é público e validado pela assinatura `x-signature`; `orderId` ausente retorna `401` antes de qualquer validação, e o `ts` fora da janela `MERCADO_PAGO_WEBHOOK_TOLERANCIA` é recusado. Também há adendos (`POST /orcamentos/{uuid}/adendos`) e reprovação com motivo (`POST /orcamentos/{uuid}/reprovar`), documentados no Swagger e na coleção Postman. Ver [arquitetura](docs/01-arquitetura.md) e [operação](docs/06-operacao-local.md).
 
 ## Roadmap
 
@@ -69,13 +71,15 @@ O sequenciamento detalhado, dependências e critérios de aceite estão em [`doc
 4. `feature/billing-use-cases`: casos de uso implementados.
 5. T4–T6 (`feature/entities-resources-databases`): persistência/outbox, REST e runtime local implementados juntos nesta branch; os nomes planejados das etapas estão descritos no plano.
 6. `feature/billing-acceptance-docs` (T7): cenários BDD em [`docs/07-aceitacao-bdd.md`](docs/07-aceitacao-bdd.md) e coleção Postman em [`docs/postman/`](docs/postman/) implementados.
-7. `feature/billing-quality-gates` (T8): suíte de aceitação, relatório e gate de cobertura de 80% pendentes.
-8. `feature/billing-evolution-whatsapp` (T9): Evolution continua pendente e só começa após os gates.
+7. `feature/billing-quality-gates` (T8): relatório agregado e gate de cobertura de 80% implementados; Sonar pendente.
+8. `feature/billing-evolution-whatsapp` (T9): avisos por WhatsApp pela Evolution implementados na onda 5.
 9. T10 — Mercado Pago (`feature/mercado-pago`): Orders API com QR dinâmico, webhook, sincronização, simulação e QR PNG implementados; integração automática via OS/broker pendente. Ver [`docs/08-integracao-mercado-pago.md`](docs/08-integracao-mercado-pago.md).
 
 ## Verificar o build
 
-Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, execute `docker compose up -d --build`; sem `.env`, o Compose usa `billing-db`/`billing-api` com `QUARKUS_PROFILE=prod` e gateway `mercado-pago` sem simulação. Para testar o fluxo de pagamento localmente sem credenciais, crie `.env` a partir de `.env.example` (que define `MERCADO_PAGO_GATEWAY=fake` e habilita a simulação). O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local. A API não exige autenticação neste estágio. Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md) e em [`docs/08-integracao-mercado-pago.md`](docs/08-integracao-mercado-pago.md).
+Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, execute `docker compose up -d --build`; sem `.env`, o Compose usa `billing-db`/`billing-api` com `QUARKUS_PROFILE=prod` e gateway `mercado-pago` sem simulação. Para testar o fluxo de pagamento localmente sem credenciais, crie `.env` a partir de `.env.example` (que define `MERCADO_PAGO_GATEWAY=fake` e habilita a simulação). O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local. As variáveis de ambiente das integrações (mensageria, login de serviço, JWT, Evolution) estão em `.env.example` e em [`docs/06-operacao-local.md`](docs/06-operacao-local.md). Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md) e em [`docs/08-integracao-mercado-pago.md`](docs/08-integracao-mercado-pago.md).
+
+**Evidência da última execução de `./mvnw verify` (BUILD SUCCESS):** 262 testes verdes (domínio 41, aplicação 124, infraestrutura 41, REST 56). O módulo `billing-coverage` agrega o JaCoCo dos quatro módulos e o gate de 80% (instruções e linhas) passou: global 90,2% de instruções e 91,4% de linhas; `PedidoPagamentoService` 97,9% / 99,0%. Relatório em `billing-coverage/target/site/jacoco/index.html`. Nessa execução o PostgreSQL veio de um Postgres embarcado (zonky) em vez do DevServices, por ausência de Docker, com `QUARKUS_DATASOURCE_DEVSERVICES_ENABLED=false` e `QUARKUS_DATASOURCE_JDBC_URL` apontando para ele; o CI usa o DevServices normalmente.
 
 O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose down -v` apaga permanentemente o volume local próprio do Billing; não deve ser executado contra recursos compartilhados ou ambientes externos.
 
@@ -86,7 +90,7 @@ A infraestrutura e o deploy são separados em stacks independentes integrados à
 | Diretório | Escopo | Execução |
 |---|---|---|
 | `terraform/database/` | RDS PostgreSQL 16 exclusivo (`mekano_billing`), SG, Subnet Group e Secrets Manager (`mekano/<env>/mekano-billing-service/db`) | Manual ou via [infra-database.yml](.github/workflows/infra-database.yml) |
-| `terraform/app/` | Fila SQS FIFO (`billing-os-events.fifo` + DLQ), assinatura em `os-events.fifo` (filtro `DiagnosticoFinalizado`) e IAM Role (IRSA com envio para `os-inbound.fifo`) | Automático no [cd.yml](.github/workflows/cd.yml) |
+| `terraform/app/` | Fila SQS FIFO (`billing-os-events.fifo` + DLQ), assinatura em `os-events.fifo` (filtro `DiagnosticoFinalizado`, `OSFinalizada`, `OSCancelada`, `RefazerOrcamentoSolicitado`) e IAM Role (IRSA com envio para `os-inbound.fifo`) | Automático no [cd.yml](.github/workflows/cd.yml) |
 | `k8s/` | Manifests Kubernetes com Kustomize (`ServiceAccount`, `ConfigMap`, `Deployment`, `Service`, `Ingress` `/api/billing -> /api/v4`, `HPA`) | Automático no [cd.yml](.github/workflows/cd.yml) |
 
 ### Execução manual (opcional)
@@ -107,14 +111,19 @@ terraform init -backend-config=backend.hcl
 terraform apply
 
 # 3. Deploy no EKS
-aws eks update-kubeconfig --name mekano-shared-eks --region us-east-1
+aws eks update-kubeconfig --name mekano-eks --region us-east-1
 kubectl apply -k ../../k8s/overlays/prod
 ```
 
 ### Secrets e Variables no GitHub Actions
 
-- **Secrets:** `GHCR_PULL_TOKEN` (PAT com `read:packages`), `MERCADO_PAGO_ACCESS_TOKEN` (opcional em modo `fake`), `MERCADO_PAGO_WEBHOOK_SECRET` (opcional)
-- **Variables:** `AWS_ROLE_ARN` (OIDC), `AWS_REGION`, `VPC_NAME`, `EKS_CLUSTER_NAME`, `K8S_NAMESPACE`, `TF_STATE_BUCKET`, `GHCR_PULL_USER`, `MERCADO_PAGO_GATEWAY`, `MERCADO_PAGO_PERMITIR_SIMULACAO`, `MERCADO_PAGO_USER_ID`, `MERCADO_PAGO_EXTERNAL_POS_ID`, `MERCADO_PAGO_NOTIFICATION_URL`
+O job `deploy-k8s` do [cd.yml](.github/workflows/cd.yml) **falha com mensagem clara** (passo "Validar pré-requisitos do deploy") se algum valor obrigatório estiver ausente ou com placeholder `REPLACE_WITH_*`; ele não sobe o serviço com o `ConfigMap` de exemplo.
+
+- **Secrets (obrigatórios):** `GHCR_PULL_TOKEN` (PAT com `read:packages`), `BILLING_SERVICE_SECRET` (segredo do login de serviço do Billing, RN-046) e `EVOLUTION_API_KEY` (avisos por WhatsApp, RN-028). Com `MERCADO_PAGO_GATEWAY=mercado-pago` (padrão), `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_WEBHOOK_SECRET` também são obrigatórios (sem o segredo do webhook toda notificação recebe `401`). Os quatro últimos vão para o `Secret` `mekano-billing-service-secret`.
+- **Variables (obrigatórias, gravadas no `ConfigMap`):** `REGISTRY_API_URL`, `OS_API_URL`, `AUTH_API_URL`, `JWT_PUBLIC_KEY` (chave pública Ed25519 em PEM ou Base64; não é segredo), `EVOLUTION_API_URL` e `BILLING_NUMERO_RECEPCAO` (número da recepção que recebe os alertas).
+- **Variable obrigatória com `MERCADO_PAGO_GATEWAY=mercado-pago` (padrão):** `MERCADO_PAGO_EXTERNAL_POS_ID` (POS existente na conta do Mercado Pago).
+- **Vindos do Terraform (`terraform/app`, sem configuração manual):** `BILLING_OS_EVENTS_QUEUE_URL` (`sqs_inbound_queue_url`), `BILLING_OS_EVENTS_DLQ_URL` (`sqs_inbound_dlq_url`, destino das mensagens inválidas; a role IRSA tem `sqs:SendMessage` nela), `OS_INBOUND_QUEUE_URL` e a role IRSA (`irsa_role_arn`).
+- **Variables (opcionais):** `AWS_ROLE_ARN` (OIDC, necessária ao job), `AWS_REGION`, `VPC_NAME`, `EKS_CLUSTER_NAME`, `K8S_NAMESPACE`, `TF_STATE_BUCKET`, `GHCR_PULL_USER`, `MERCADO_PAGO_GATEWAY`, `MERCADO_PAGO_PERMITIR_SIMULACAO`, `MERCADO_PAGO_USER_ID`, `MERCADO_PAGO_NOTIFICATION_URL`
 
 ## Documentação
 

@@ -35,6 +35,17 @@ services:
       MERCADO_PAGO_NOTIFICATION_URL: ${MERCADO_PAGO_NOTIFICATION_URL:-}
       MERCADO_PAGO_WEBHOOK_SECRET: ${MERCADO_PAGO_WEBHOOK_SECRET:-}
       MERCADO_PAGO_PERMITIR_SIMULACAO: ${MERCADO_PAGO_PERMITIR_SIMULACAO:-false}
+      # Integrações externas: no compose local ficam simuladas (sem SQS, OS, Registry nem Evolution reais).
+      BILLING_MESSAGING_PUBLISHER: ${BILLING_MESSAGING_PUBLISHER:-log}
+      BILLING_CONSUMER_ENABLED: ${BILLING_CONSUMER_ENABLED:-false}
+      OS_GATEWAY: ${OS_GATEWAY:-fake}
+      REGISTRY_GATEWAY: ${REGISTRY_GATEWAY:-fake}
+      EVOLUTION_GATEWAY: ${EVOLUTION_GATEWAY:-fake}
+      # Autenticação (RN-046): chave pública Ed25519 dos tokens (node scripts/gerar-jwt-teste.mjs gera uma de teste)
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
+      AUTH_API_URL: ${AUTH_API_URL:-http://localhost:3000}
+      BILLING_SERVICE_ID: ${BILLING_SERVICE_ID:-}
+      BILLING_SERVICE_SECRET: ${BILLING_SERVICE_SECRET:-}
     ports:
       - "${BILLING_API_PORT:-8083}:8083"
     depends_on:

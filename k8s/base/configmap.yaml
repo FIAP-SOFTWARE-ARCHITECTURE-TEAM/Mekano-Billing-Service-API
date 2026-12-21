@@ -3,15 +3,43 @@ kind: ConfigMap
 metadata:
   name: mekano-billing-service-config
 data:
+  # Os nomes abaixo são exatamente os lidos por billing-rest/src/main/resources/application.properties.
+  # Segredos (BILLING_DB_PASSWORD, BILLING_SERVICE_SECRET, EVOLUTION_API_KEY, MERCADO_PAGO_ACCESS_TOKEN,
+  # MERCADO_PAGO_WEBHOOK_SECRET) ficam no Secret mekano-billing-service-secret, nunca aqui.
   QUARKUS_PROFILE: "prod"
   QUARKUS_HTTP_PORT: "8083"
   AWS_REGION: "us-east-1"
+
+  # Mensageria (RN-029, RN-047): publicação no os-inbound.fifo e consumo do billing-os-events.fifo
+  BILLING_MESSAGING_PUBLISHER: "sqs"
+  BILLING_CONSUMER_ENABLED: "true"
   BILLING_OS_EVENTS_QUEUE_URL: "REPLACE_WITH_SQS_QUEUE_URL"
+  BILLING_OS_EVENTS_DLQ_URL: "REPLACE_WITH_SQS_DLQ_URL"
   OS_INBOUND_QUEUE_URL: "REPLACE_WITH_OS_INBOUND_QUEUE_URL"
-  BILLING_OUTBOX_RELAY_ENABLED: "false"
-  BILLING_SQS_CONSUMER_ENABLED: "false"
+
+  # Serviços chamados e login de serviço (RN-046); BILLING_SERVICE_SECRET vem do Secret
+  REGISTRY_GATEWAY: "rest"
+  REGISTRY_API_URL: "REPLACE_WITH_REGISTRY_API_URL"
+  OS_GATEWAY: "rest"
+  OS_API_URL: "REPLACE_WITH_OS_API_URL"
+  AUTH_API_URL: "REPLACE_WITH_AUTH_API_URL"
+  BILLING_SERVICE_ID: "mekano-billing"
+
+  # Validação do JWT dos endpoints (chave pública Ed25519; não é segredo)
+  JWT_PUBLIC_KEY: "REPLACE_WITH_ED25519_PUBLIC_KEY"
+  JWT_ISSUER: "mekano-api"
+  JWT_AUDIENCE: "mekano-api"
+
+  # Avisos por WhatsApp (RN-028, RN-061); EVOLUTION_API_KEY vem do Secret
+  EVOLUTION_GATEWAY: "evolution"
+  EVOLUTION_API_URL: "REPLACE_WITH_EVOLUTION_API_URL"
+  EVOLUTION_INSTANCE: "mekano"
+  BILLING_NUMERO_RECEPCAO: "REPLACE_WITH_RECEPTION_NUMBER"
+
+  # Mercado Pago
   MERCADO_PAGO_GATEWAY: "mercado-pago"
   MERCADO_PAGO_PERMITIR_SIMULACAO: "false"
   MERCADO_PAGO_USER_ID: ""
   MERCADO_PAGO_EXTERNAL_POS_ID: ""
   MERCADO_PAGO_NOTIFICATION_URL: ""
+  MERCADO_PAGO_WEBHOOK_TOLERANCIA: "5m"

@@ -2,9 +2,9 @@
 
 Cenários de aceitação do serviço de orçamentos e pagamentos (`/api/v4`), derivados do comportamento real entregue em T4–T6. Eles servem como base para UAT manual, para a coleção Postman e para uma futura automação (T8).
 
-> **Base local:** `http://localhost:8083/api/v4` (Docker Compose ou `quarkus:dev`). Todos os endpoints estão públicos neste estágio.
+> **Base local:** `http://localhost:8083/api/v4` (Docker Compose ou `quarkus:dev`). Os endpoints exigem `Authorization: Bearer <JWT>` com o perfil da rota; só o webhook do Mercado Pago é público (assinatura `x-signature`).
 >
-> **Erros de domínio/validação:** retornam `application/problem+json` com `type`, `title`, `status`, `detail` e `instance`. Validação de payload (`400`), recurso inexistente (`404`) e conflito de estado/regra (`409`/`422`) seguem esse formato.
+> **Erros de domínio/validação:** retornam `application/problem+json` com `type`, `title`, `status`, `detail` e `instance`. Validação de payload (`400`), recurso inexistente (`404`) e conflito de estado/regra (`409`) seguem esse formato.
 
 ## Rastreabilidade
 
@@ -70,7 +70,7 @@ Para controlar o ciclo financeiro sem depender de outros serviços.
 ### Cenário: Rejeitar transição inválida
 - **Dado** um orçamento `APROVADO`
 - **Quando** envio `POST /orcamentos/{uuid}/reprovar`
-- **Então** recebo `422` em `application/problem+json`
+- **Então** recebo `409` em `application/problem+json`
 - **E** o status permanece `APROVADO`
 
 ---

@@ -65,6 +65,10 @@ jobs:
       - name: Install Newman
         run: npm install -g newman
 
+      # 6.1. Gera um par Ed25519 efêmero e um JWT de teste (RN-046): a chave pública vai para o serviço
+      - name: Generate test JWT
+        run: node scripts/gerar-jwt-teste.mjs >> "$GITHUB_ENV"
+
       # 7. Sobe a stack do projeto 1 e aguarda serviços ficarem prontos
       - name: Start application stack (docker compose)
         run: docker compose up -d --build --wait
@@ -81,6 +85,7 @@ jobs:
           mkdir -p newman-report
           newman run docs/postman/mekano-billing-service.postman_collection.json \
             --env-var "baseUrl=http://localhost:8083/api/v4" \
+            --env-var "token=${JWT_TESTE}" \
             --reporters cli,junit \
             --reporter-junit-export newman-report/report.xml
 

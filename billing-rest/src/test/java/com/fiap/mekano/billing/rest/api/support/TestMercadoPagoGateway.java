@@ -20,9 +20,16 @@ public class TestMercadoPagoGateway implements MercadoPagoGatewayPort {
 
     private final Map<String, PedidoMercadoPago> pedidos = new ConcurrentHashMap<>();
     private final Set<String> pagos = ConcurrentHashMap.newKeySet();
+    private final Set<String> estornados = ConcurrentHashMap.newKeySet();
+    private final Set<String> reembolsados = ConcurrentHashMap.newKeySet();
+    private volatile boolean simulacaoPermitida = true;
+    private volatile boolean falharCriacao;
 
     @Override
     public PedidoMercadoPago criarPedidoQr(CriarPedidoQrCommand command) {
+        if (falharCriacao) {
+            throw new MercadoPagoException("falha simulada na criação do pedido");
+        }
         String orderId = "TEST-" + UUID.randomUUID();
         PedidoMercadoPago pedido = new PedidoMercadoPago(orderId, "created", "created",
                 "00020126580014BR.GOV.BCB.PIX0136" + UUID.randomUUID() + "6304ABCD");
@@ -35,6 +42,9 @@ public class TestMercadoPagoGateway implements MercadoPagoGatewayPort {
         PedidoMercadoPago pedido = pedidos.get(orderId);
         if (pedido == null) {
             throw new MercadoPagoException("pedido " + orderId + " não encontrado no gateway de teste");
+        }
+        if (reembolsados.contains(orderId)) {
+            return new PedidoMercadoPago(orderId, "refunded", "refunded", pedido.qrData());
         }
         if (pagos.contains(orderId)) {
             return new PedidoMercadoPago(orderId, "processed", "accredited", pedido.qrData());
@@ -65,8 +75,31 @@ public class TestMercadoPagoGateway implements MercadoPagoGatewayPort {
     }
 
     @Override
+    public void estornarPedido(String orderId) {
+        consultarPedido(orderId);
+        estornados.add(orderId);
+    }
+
+    public Set<String> estornados() {
+        return estornados;
+    }
+
+    public void falharCriacao(boolean falhar) {
+        this.falharCriacao = falhar;
+    }
+
+    public void permitirSimulacao(boolean permitido) {
+        this.simulacaoPermitida = permitido;
+    }
+
+    @Override
     public boolean permiteSimulacao() {
-        return true;
+        return simulacaoPermitida;
+    }
+
+    /** Simula um estorno feito direto no Mercado Pago (fora do Billing). */
+    public void marcarComoEstornadoNoGateway(String orderId) {
+        reembolsados.add(orderId);
     }
 
     public void marcarComoPago(String orderId) {
