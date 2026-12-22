@@ -23,7 +23,7 @@ data:
   OS_GATEWAY: "rest"
   OS_API_URL: "REPLACE_WITH_OS_API_URL"
   AUTH_API_URL: "REPLACE_WITH_AUTH_API_URL"
-  BILLING_SERVICE_ID: "mekano-billing"
+  BILLING_SERVICE_ID: "billing"
 
   # Validação do JWT dos endpoints (chave pública Ed25519; não é segredo)
   JWT_PUBLIC_KEY: "REPLACE_WITH_ED25519_PUBLIC_KEY"
