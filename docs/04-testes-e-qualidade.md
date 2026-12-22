@@ -13,7 +13,7 @@ Execute `.\mvnw.cmd -B -ntp verify` (Windows) ou `./mvnw -B -ntp verify` (Linux/
 
 ## T7 — aceitação documentada
 
-Os cenários BDD (Gherkin) estão em [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md) e a coleção Postman executável em [`postman/mekano-billing-service.postman_collection.json`](postman/mekano-billing-service.postman_collection.json). A coleção cobre orçamento (criação, consulta, aprovação, reprovação), pagamento (início, consulta, confirmação idempotente) e erros RFC 7807 (`400`/`404`/`409`). Pode ser executada no Postman ou via Newman; a coleção não é executada no build.
+Os cenários BDD executáveis (Cucumber, RN-054) estão em `billing-rest/src/test/resources/features` (ver README); os roteiros manuais em Gherkin, em [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md) e a coleção Postman executável em [`postman/mekano-billing-service.postman_collection.json`](postman/mekano-billing-service.postman_collection.json). A coleção cobre orçamento (criação, consulta, aprovação, reprovação), pagamento (início, consulta, confirmação idempotente) e erros RFC 7807 (`400`/`404`/`409`). Pode ser executada no Postman ou via Newman; a coleção não é executada no build.
 
 ## Pendências
 

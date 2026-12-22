@@ -55,6 +55,14 @@ jobs:
           done
           ./mvnw -B -ntp verify
 
+      # 4.1. Publica o relatório HTML dos cenários BDD (RN-054), inclusive quando algum falha
+      - name: Upload Cucumber report
+        if: always() && hashFiles('billing-rest/target/cucumber-reports/cucumber.html') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: cucumber-report
+          path: billing-rest/target/cucumber-reports/cucumber.html
+
       # 5. Instala o Node.js, necessário para rodar o Newman via npm
       - name: Set up Node.js
         uses: actions/setup-node@v4

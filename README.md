@@ -79,9 +79,67 @@ O sequenciamento detalhado, dependências e critérios de aceite estão em [`doc
 
 Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, execute `docker compose up -d --build`; sem `.env`, o Compose usa `billing-db`/`billing-api` com `QUARKUS_PROFILE=prod` e gateway `mercado-pago` sem simulação. Para testar o fluxo de pagamento localmente sem credenciais, crie `.env` a partir de `.env.example` (que define `MERCADO_PAGO_GATEWAY=fake` e habilita a simulação). O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local. As variáveis de ambiente das integrações (mensageria, login de serviço, JWT, Evolution) estão em `.env.example` e em [`docs/06-operacao-local.md`](docs/06-operacao-local.md). Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md) e em [`docs/08-integracao-mercado-pago.md`](docs/08-integracao-mercado-pago.md).
 
-**Evidência da última execução de `./mvnw verify` (BUILD SUCCESS):** 262 testes verdes (domínio 41, aplicação 124, infraestrutura 41, REST 56). O módulo `billing-coverage` agrega o JaCoCo dos quatro módulos e o gate de 80% (instruções e linhas) passou: global 90,2% de instruções e 91,4% de linhas; `PedidoPagamentoService` 97,9% / 99,0%. Relatório em `billing-coverage/target/site/jacoco/index.html`. Nessa execução o PostgreSQL veio de um Postgres embarcado (zonky) em vez do DevServices, por ausência de Docker, com `QUARKUS_DATASOURCE_DEVSERVICES_ENABLED=false` e `QUARKUS_DATASOURCE_JDBC_URL` apontando para ele; o CI usa o DevServices normalmente.
+**Evidência da última execução de `./mvnw verify` (BUILD SUCCESS):** 305 testes verdes (domínio 41, aplicação 124, infraestrutura 41, REST 99, dos quais 33 cenários BDD). O módulo `billing-coverage` agrega o JaCoCo dos quatro módulos e o gate de 80% (instruções e linhas) passou: global 90,7% de instruções e 91,8% de linhas; `PedidoPagamentoService` 97,9% / 99,0%. Relatório em `billing-coverage/target/site/jacoco/index.html`. Nessa execução o PostgreSQL veio de um Postgres embarcado (zonky) em vez do DevServices, por ausência de Docker, com `QUARKUS_DATASOURCE_DEVSERVICES_ENABLED=false` e `QUARKUS_DATASOURCE_JDBC_URL` apontando para ele; o CI usa o DevServices normalmente.
 
 O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose down -v` apaga permanentemente o volume local próprio do Billing; não deve ser executado contra recursos compartilhados ou ambientes externos.
+
+## Testes BDD (RN-054)
+
+Os cenários em Gherkin (português) ficam em [`billing-rest/src/test/resources/features`](billing-rest/src/test/resources/features) e rodam com Cucumber + JUnit dentro da aplicação Quarkus, como parte do `verify`. A API REST, a autenticação JWT, o consumidor da fila, o outbox, os jobs e o PostgreSQL são os reais; Mercado Pago, SQS, serviço de OS, Registry e Evolution (WhatsApp) são simulados, sem rede externa.
+
+```bash
+./mvnw -B -ntp verify                                                   # tudo, com Docker (DevServices)
+./mvnw -B -ntp verify -pl billing-rest -am -Dtest=BddTest -Dsurefire.failIfNoSpecifiedTests=false   # só o BDD
+```
+
+O relatório HTML sai em `billing-rest/target/cucumber-reports/cucumber.html` e o CI do pull request o publica no artefato `cucumber-report`. Cada cenário tem a tag da regra que verifica (todos têm também `@RN-054`).
+
+**Fluxo completo de orçamento e pagamento no Billing** ([`01-fluxo-completo.feature`](billing-rest/src/test/resources/features/01-fluxo-completo.feature))
+
+- Do diagnóstico concluído ao pagamento confirmado pelo Mercado Pago (RN-016, RN-022, RN-027, RN-028, RN-029)
+- Reentrega do mesmo evento da fila não duplica o orçamento (RN-029)
+
+**Orçamento** ([`02-orcamento.feature`](billing-rest/src/test/resources/features/02-orcamento.feature))
+
+- Orçamento criado manualmente obtém o cliente da OS para o aviso (RN-016, RN-028)
+- Orçamento sem aprovação expira em 72 horas (RN-017, RN-028)
+- Segundo orçamento para a OS com orçamento vigente é recusado (RN-018)
+- Orçamento para OS inexistente é recusado (RN-018)
+- Novo orçamento é aceito depois de uma reprovação (RN-018, RN-019)
+- Reprovação sem motivo (RN-019)
+- Reprovação com motivo (RN-019)
+- Item com valor unitário zero é recusado (RN-021)
+- Orçamento substituído por recusa de reserva não cancela a OS (RN-018, RN-043)
+
+**Adendo de orçamento** ([`03-adendo.feature`](billing-rest/src/test/resources/features/03-adendo.feature))
+
+- Adendo aprovado gera cobrança só do valor adicional (RN-020, RN-059)
+- Entrega não é liberada enquanto houver adendo aprovado sem pagamento (RN-020, RN-059)
+- Adendo recusado não afeta o orçamento original (RN-020, RN-059)
+- Adendo não aprovado expira em 72 horas (RN-020, RN-059)
+- Cliente não pode emitir adendo (RN-020, RN-059)
+- Adendo devolvido a pendente por recusa de reserva tem o prazo recomeçado (RN-020, RN-059, RN-043)
+
+**Pagamento pelo Mercado Pago e pela recepção** ([`04-pagamento.feature`](billing-rest/src/test/resources/features/04-pagamento.feature))
+
+- Pagamento em análise não libera a entrega (RN-022)
+- Pagamento manual confirmado pela recepção libera a entrega (RN-022)
+- Webhook repetido conta um único pagamento (RN-022, RN-023)
+- Pagamento pelo QR depois do pagamento manual é estornado (RN-023)
+- Pagamento manual depois do pagamento pelo QR é recusado (RN-023)
+- Pagamento recusado ou expirado (2 exemplos) bloqueia a entrega, avisa a recepção e permite nova cobrança (RN-024, RN-025)
+- Estorno informado pelo Mercado Pago bloqueia a entrega até novo pagamento (RN-026, RN-025)
+- Webhook sem assinatura, com assinatura inválida ou antiga (3 exemplos) é recusado (RN-027)
+
+**Falha na cobrança e cancelamento da OS** ([`05-falha-e-cancelamento.feature`](billing-rest/src/test/resources/features/05-falha-e-cancelamento.feature))
+
+- Mercado Pago indisponível na cobrança automática (RN-014)
+- OS finalizada sem orçamento aprovado (RN-014)
+- OS cancelada depois do pagamento pelo QR estorna no Mercado Pago (RN-004, RN-026)
+- OS cancelada depois do pagamento manual pede estorno à recepção (RN-004, RN-026)
+- OS cancelada com cobrança em aberto cancela o pedido (RN-004)
+
+Fora do escopo desta suíte: o que acontece na OS depois dos eventos (cancelar, liberar ou recusar a entrega), a Orders API real do Mercado Pago, SQS/SNS reais (filtros, ordem FIFO, reentrega) e a falha e o reenvio dos avisos por WhatsApp (RN-028, coberta por testes unitários).
 
 ## Infraestrutura e Deploy (AWS / EKS)
 

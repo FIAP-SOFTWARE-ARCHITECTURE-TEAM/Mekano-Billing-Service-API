@@ -2,6 +2,8 @@
 
 Cenários de aceitação do serviço de orçamentos e pagamentos (`/api/v4`), derivados do comportamento real entregue em T4–T6. Eles servem como base para UAT manual, para a coleção Postman e para uma futura automação (T8).
 
+> **Automação:** os cenários executáveis do build (RN-054) estão em `billing-rest/src/test/resources/features`; este documento segue como roteiro de UAT manual.
+>
 > **Base local:** `http://localhost:8083/api/v4` (Docker Compose ou `quarkus:dev`). Os endpoints exigem `Authorization: Bearer <JWT>` com o perfil da rota; só o webhook do Mercado Pago é público (assinatura `x-signature`).
 >
 > **Erros de domínio/validação:** retornam `application/problem+json` com `type`, `title`, `status`, `detail` e `instance`. Validação de payload (`400`), recurso inexistente (`404`) e conflito de estado/regra (`409`) seguem esse formato.
