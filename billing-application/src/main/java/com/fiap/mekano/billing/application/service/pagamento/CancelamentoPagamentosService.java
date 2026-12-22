@@ -14,6 +14,7 @@ import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -68,6 +69,7 @@ public class CancelamentoPagamentosService {
 
     /** OSCancelada: cancela os pedidos pendentes e estorna o pagamento já feito (RN-004, RN-026). */
     public void cancelarOuEstornarDaOrdemServico(UUID ordemServicoUuid) {
+        Objects.requireNonNull(ordemServicoUuid, "ordemServicoUuid é obrigatório");
         for (Orcamento orcamento : orcamentoRepository.findByOrdemServicoUuid(ordemServicoUuid)) {
             cancelarNaoPagos(orcamento.getUuid());
             pedidoRepository.findByOrcamentoUuid(orcamento.getUuid())

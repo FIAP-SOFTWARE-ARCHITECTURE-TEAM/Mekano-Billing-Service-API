@@ -1,6 +1,9 @@
 name: CI
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -17,6 +20,8 @@ jobs:
       # 1. Baixa o código do repositório para o runner do GitHub Actions
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # 2. Instala o JDK 17 e configura cache do Maven
       - name: Set up JDK 17
@@ -114,3 +119,23 @@ jobs:
       - name: Stop application stack
         if: always()
         run: docker compose down -v
+
+      # RN-053: falha o CI se o quality gate reprovar. Único caso de pulo em PR: fork (sem secrets).
+      # O plano Free só analisa a branch principal e PRs voltados para ela.
+      - name: SonarCloud (quality gate)
+        if: >
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Secret SONAR_TOKEN ausente. Cadastre-o em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          ./mvnw -B -ntp test-compile org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+            -Dsonar.organization=fiap-software-architecture-team \
+            -Dsonar.projectKey=FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-Billing-Service-API \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.qualitygate.wait=true \
+            -Dsonar.coverage.jacoco.xmlReportPaths="$GITHUB_WORKSPACE/billing-coverage/target/site/jacoco/jacoco.xml"

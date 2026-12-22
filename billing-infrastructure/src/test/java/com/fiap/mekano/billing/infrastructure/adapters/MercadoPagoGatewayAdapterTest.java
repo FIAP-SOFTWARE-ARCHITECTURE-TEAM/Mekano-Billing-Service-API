@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -67,20 +68,34 @@ class MercadoPagoGatewayAdapterTest {
                         new MercadoPagoOrderResponse.TypeResponse("QR-DATA")));
 
         PedidoMercadoPago pedido = adapter.criarPedidoQr(new CriarPedidoQrCommand(Dinheiro.de(BigDecimal.TEN),
-                "d".repeat(200), "ref", "idem-1", LocalDateTime.now().plusMinutes(30)));
+                "d".repeat(200), "ref", "idem-1", LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30).plusSeconds(30)));
 
         assertEquals("ORD-1", pedido.orderId());
         assertEquals("QR-DATA", pedido.qrData());
         ArgumentCaptor<MercadoPagoOrderRequest> request = ArgumentCaptor.forClass(MercadoPagoOrderRequest.class);
         verify(orders).criar(any(), any(), request.capture());
         assertTrue(new ObjectMapper().valueToTree(request.getValue()).toString().contains("POS-1"));
+        assertEquals("PT30M", request.getValue().expirationTime());
+    }
+
+    @Test
+    void expiracaoJaVencidaEEnviadaComoUmMinuto() {
+        when(orders.criar(any(), any(), any())).thenReturn(new MercadoPagoOrderResponse("ORD-1", "created",
+                "created", "ref", BigDecimal.TEN, null));
+
+        adapter.criarPedidoQr(new CriarPedidoQrCommand(Dinheiro.de(BigDecimal.TEN), "d", "ref", "idem",
+                LocalDateTime.now(ZoneOffset.UTC).minusMinutes(5)));
+
+        ArgumentCaptor<MercadoPagoOrderRequest> request = ArgumentCaptor.forClass(MercadoPagoOrderRequest.class);
+        verify(orders).criar(any(), any(), request.capture());
+        assertEquals("PT1M", request.getValue().expirationTime());
     }
 
     @Test
     void criarSemPosConfiguradoOuRespostaSemIdFalha() {
         when(config.externalPosId()).thenReturn(Optional.empty());
         CriarPedidoQrCommand command = new CriarPedidoQrCommand(Dinheiro.de(BigDecimal.TEN), "d", "ref", "idem",
-                LocalDateTime.now().plusMinutes(30));
+                LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30).plusSeconds(30));
         assertThrows(MercadoPagoException.class, () -> adapter.criarPedidoQr(command));
 
         when(config.externalPosId()).thenReturn(Optional.of("POS-1"));

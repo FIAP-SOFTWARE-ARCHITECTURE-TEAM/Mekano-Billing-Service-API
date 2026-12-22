@@ -14,6 +14,7 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -144,7 +145,7 @@ public class MercadoPagoGatewayAdapter implements MercadoPagoGatewayPort {
     }
 
     private String formatarExpiracao(LocalDateTime expiraEm) {
-        long minutos = Duration.between(LocalDateTime.now(ZoneOffset.UTC), expiraEm).toMinutes();
+        long minutos = Duration.between(Instant.now(), expiraEm.toInstant(ZoneOffset.UTC)).toMinutes();
         return "PT" + Math.max(1, minutos) + "M";
     }
 

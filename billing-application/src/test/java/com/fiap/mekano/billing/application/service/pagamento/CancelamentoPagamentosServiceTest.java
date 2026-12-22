@@ -26,9 +26,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -140,6 +142,13 @@ class CancelamentoPagamentosServiceTest {
         assertEquals(StatusPagamento.CANCELADO, pendente.getStatus());
         verify(alerta, never()).estornoManualPendente(any());
         verify(efeitos, never()).estornado(any(), any(), any(), any());
+    }
+
+    @Test
+    void cancelamentoSemOrdemDeServicoFalhaAntesDeQualquerEfeito() {
+        assertThrows(NullPointerException.class, () -> service.cancelarOuEstornarDaOrdemServico(null));
+
+        verifyNoInteractions(orcamentos, pedidos, pagamentos, gateway, efeitos, alerta);
     }
 
     private Orcamento orcamento() {
