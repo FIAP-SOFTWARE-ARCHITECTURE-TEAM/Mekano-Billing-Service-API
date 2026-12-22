@@ -19,13 +19,13 @@ jobs:
     steps:
       # 1. Baixa o código do repositório para o runner do GitHub Actions
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
       # 2. Instala o JDK 17 e configura cache do Maven
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           java-version: "17"
           distribution: temurin
@@ -34,7 +34,7 @@ jobs:
       # 3. Cache apenas do Maven baixado pelo wrapper (~/.m2/repository já é
       #    cacheado pelo setup-java acima). A chave muda só quando o wrapper muda.
       - name: Cache Maven wrapper distribution
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/wrapper
           key: ${{ runner.os }}-mvn-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
@@ -63,20 +63,20 @@ jobs:
       # 4.1. Publica o relatório HTML dos cenários BDD (RN-054), inclusive quando algum falha
       - name: Upload Cucumber report
         if: always() && hashFiles('billing-rest/target/cucumber-reports/cucumber.html') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cucumber-report
           path: billing-rest/target/cucumber-reports/cucumber.html
 
       # 5. Instala o Node.js, necessário para rodar o Newman via npm
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
 
       # 6. Instala o Newman globalmente (CLI que executa collections do Postman)
       - name: Install Newman
-        run: npm install -g newman
+        run: npm install -g newman@6.2.3 --ignore-scripts
 
       # 6.1. Gera um par Ed25519 efêmero e um JWT de teste (RN-046): a chave pública vai para o serviço
       - name: Generate test JWT
@@ -105,7 +105,7 @@ jobs:
       # 9. Publica o relatório JUnit do Newman como artefato do workflow
       - name: Upload Newman report
         if: always() && hashFiles('newman-report/report.xml') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: newman-report
           path: newman-report/report.xml

@@ -1,6 +1,5 @@
 package com.fiap.mekano.billing.infrastructure.mercadopago;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fiap.mekano.billing.domain.exception.MercadoPagoException;
 import com.fiap.mekano.billing.domain.gateway.CriarPedidoQrCommand;
 import com.fiap.mekano.billing.domain.gateway.PedidoMercadoPago;
@@ -18,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 public class MercadoPagoGatewayAdapter implements MercadoPagoGatewayPort {
 
@@ -88,24 +88,24 @@ public class MercadoPagoGatewayAdapter implements MercadoPagoGatewayPort {
     }
 
     @Override
-    public String listarPos(String externalId, String externalStoreId) {
+    public Map<String, Object> listarPos(String externalId, String externalStoreId) {
         try {
-            JsonNode resposta = posClient.listarPos(
+            Map<String, Object> resposta = posClient.listarPos(
                     autorizacao(), filtrar(externalId), filtrar(externalStoreId));
-            return resposta == null ? "{}" : resposta.toString();
+            return resposta == null ? Map.of() : resposta;
         } catch (WebApplicationException | ProcessingException exception) {
             throw falha("listar POS", exception);
         }
     }
 
     @Override
-    public String listarLojas(String externalId) {
+    public Map<String, Object> listarLojas(String externalId) {
         String userId = config.userId()
                 .filter(valor -> !valor.isBlank())
                 .orElseThrow(() -> new MercadoPagoException("MERCADO_PAGO_USER_ID não configurado"));
         try {
-            JsonNode resposta = posClient.listarLojas(autorizacao(), userId, filtrar(externalId));
-            return resposta == null ? "{}" : resposta.toString();
+            Map<String, Object> resposta = posClient.listarLojas(autorizacao(), userId, filtrar(externalId));
+            return resposta == null ? Map.of() : resposta;
         } catch (WebApplicationException | ProcessingException exception) {
             throw falha("listar lojas", exception);
         }

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.List;
 
 @Alternative
 @Priority(1)
@@ -65,19 +66,24 @@ public class TestMercadoPagoGateway implements MercadoPagoGatewayPort {
     }
 
     @Override
-    public String listarPos(String externalId, String externalStoreId) {
-        return """
-                {"paging":{"total":1,"offset":0,"limit":30},"data":[{"id":1,"name":"Caixa Teste","external_id":"%s","external_store_id":"%s"}]}
-                """.formatted(
-                externalId == null ? "POS-TESTE" : externalId,
-                externalStoreId == null ? "LOJA-TESTE" : externalStoreId);
+    public Map<String, Object> listarPos(String externalId, String externalStoreId) {
+        return pagina("data", Map.of(
+                "id", 1,
+                "name", "Caixa Teste",
+                "external_id", externalId == null ? "POS-TESTE" : externalId,
+                "external_store_id", externalStoreId == null ? "LOJA-TESTE" : externalStoreId));
     }
 
     @Override
-    public String listarLojas(String externalId) {
-        return """
-                {"paging":{"total":1,"offset":0,"limit":30},"results":[{"id":"1","name":"Loja Teste","external_id":"%s"}]}
-                """.formatted(externalId == null ? "LOJA-TESTE" : externalId);
+    public Map<String, Object> listarLojas(String externalId) {
+        return pagina("results", Map.of(
+                "id", "1",
+                "name", "Loja Teste",
+                "external_id", externalId == null ? "LOJA-TESTE" : externalId));
+    }
+
+    private static Map<String, Object> pagina(String chave, Map<String, Object> item) {
+        return Map.of("paging", Map.of("total", 1, "offset", 0, "limit", 30), chave, List.of(item));
     }
 
     @Override

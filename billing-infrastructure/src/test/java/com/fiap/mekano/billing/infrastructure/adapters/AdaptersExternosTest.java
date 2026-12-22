@@ -234,9 +234,9 @@ class AdaptersExternosTest {
         assertEquals("canceled", fake.consultarPedido(pedido.orderId()).status());
         assertThrows(MercadoPagoException.class, () -> fake.consultarPedido("NAO-EXISTE"));
         assertTrue(fake.permiteSimulacao());
-        assertTrue(fake.listarPos(null, null).contains("POS-FAKE"));
-        assertTrue(fake.listarPos("P", "L").contains("\"L\""));
-        assertTrue(fake.listarLojas(null).contains("LOJA-FAKE"));
-        assertTrue(fake.listarLojas("L1").contains("L1"));
+        assertTrue(fake.listarPos(null, null).toString().contains("POS-FAKE"));
+        assertTrue(fake.listarPos("P", "L").toString().contains("external_store_id=L"));
+        assertTrue(fake.listarLojas(null).toString().contains("LOJA-FAKE"));
+        assertTrue(fake.listarLojas("L1").toString().contains("external_id=L1"));
     }
 }

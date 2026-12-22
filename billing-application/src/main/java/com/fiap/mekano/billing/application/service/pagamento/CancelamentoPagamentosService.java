@@ -88,7 +88,7 @@ public class CancelamentoPagamentosService {
     private void estornoManual(Pagamento pagamento, Orcamento orcamento, UUID ordemServicoUuid) {
         efeitos.estornado(orcamento.getUuid(), ordemServicoUuid, pagamento.getUuid(), pagamento.getValor());
         efeitos.estornoManualPendente(pagamento.getUuid(), ordemServicoUuid);
-        alerta.estornoManualPendente(ordemServicoUuid.toString());
+        alerta.estornoManualPendente(String.valueOf(ordemServicoUuid));
         Log.warnf("Pagamento manual confirmado exige estorno manual pela recepção: pagamentoUuid=%s, osUuid=%s",
                 pagamento.getUuid(), ordemServicoUuid);
     }

@@ -25,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -146,12 +148,12 @@ class MercadoPagoGatewayAdapterTest {
 
     @Test
     void listaPosELojasComFiltrosNormalizados() throws Exception {
-        var json = new ObjectMapper().readTree("{\"data\":[]}");
+        Map<String, Object> json = Map.of("data", List.of());
         when(pos.listarPos("Bearer TOKEN-DE-TESTE", "POS-1", null)).thenReturn(json);
         when(pos.listarLojas("Bearer TOKEN-DE-TESTE", "123", null)).thenReturn(null);
 
-        assertEquals("{\"data\":[]}", adapter.listarPos(" POS-1 ", " "));
-        assertEquals("{}", adapter.listarLojas(null));
+        assertEquals(json, adapter.listarPos(" POS-1 ", " "));
+        assertEquals(Map.of(), adapter.listarLojas(null));
         verify(pos).listarLojas(any(), eq("123"), isNull());
 
         when(config.userId()).thenReturn(Optional.empty());
