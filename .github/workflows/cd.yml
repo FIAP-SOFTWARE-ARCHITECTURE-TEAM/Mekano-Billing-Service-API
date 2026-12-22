@@ -132,10 +132,9 @@ jobs:
       REGISTRY_API_URL: ${{ vars.REGISTRY_API_URL }}
       OS_API_URL: ${{ vars.OS_API_URL }}
       AUTH_API_URL: ${{ vars.AUTH_API_URL }}
-      JWT_PUBLIC_KEY: ${{ vars.JWT_PUBLIC_KEY }}
+      AUTH_SECRETS_PREFIX: mekano/${{ vars.AUTH_ENVIRONMENT || 'dev' }}/auth
       EVOLUTION_API_URL: ${{ vars.EVOLUTION_API_URL }}
       BILLING_NUMERO_RECEPCAO: ${{ vars.BILLING_NUMERO_RECEPCAO }}
-      BILLING_SERVICE_SECRET: ${{ secrets.BILLING_SERVICE_SECRET }}
       EVOLUTION_API_KEY: ${{ secrets.EVOLUTION_API_KEY }}
       GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
       MERCADO_PAGO_GATEWAY: ${{ vars.MERCADO_PAGO_GATEWAY || 'mercado-pago' }}
@@ -158,10 +157,8 @@ jobs:
             [REGISTRY_API_URL]='GitHub vars.REGISTRY_API_URL'
             [OS_API_URL]='GitHub vars.OS_API_URL'
             [AUTH_API_URL]='GitHub vars.AUTH_API_URL'
-            [JWT_PUBLIC_KEY]='GitHub vars.JWT_PUBLIC_KEY (chave pública Ed25519)'
             [EVOLUTION_API_URL]='GitHub vars.EVOLUTION_API_URL'
             [BILLING_NUMERO_RECEPCAO]='GitHub vars.BILLING_NUMERO_RECEPCAO'
-            [BILLING_SERVICE_SECRET]='GitHub secrets.BILLING_SERVICE_SECRET'
             [EVOLUTION_API_KEY]='GitHub secrets.EVOLUTION_API_KEY'
             [GHCR_PULL_TOKEN]='GitHub secrets.GHCR_PULL_TOKEN (PAT classic com read:packages)'
           )
@@ -204,6 +201,9 @@ jobs:
         env:
           GHCR_PULL_USER: ${{ vars.GHCR_PULL_USER || github.actor }}
         run: |
+          # Chave pública do JWT e segredo do serviço "billing": Secrets Manager do Mekano-Serverless
+          AUTH_DIR="$RUNNER_TEMP/auth"
+          bash .github/scripts/auth-secrets.sh "$AUTH_DIR" billing
           kubectl create namespace "${{ env.K8S_NAMESPACE }}" --dry-run=client -o yaml | kubectl apply -f -
           kubectl create secret docker-registry ghcr-pull-secret \
             --namespace "${{ env.K8S_NAMESPACE }}" \
@@ -227,7 +227,8 @@ jobs:
             --from-literal=BILLING_DB_PASSWORD="$BILLING_DB_PASSWORD" \
             --from-literal=MERCADO_PAGO_ACCESS_TOKEN="${MERCADO_PAGO_ACCESS_TOKEN:-}" \
             --from-literal=MERCADO_PAGO_WEBHOOK_SECRET="${MERCADO_PAGO_WEBHOOK_SECRET:-}" \
-            --from-literal=BILLING_SERVICE_SECRET="$BILLING_SERVICE_SECRET" \
+            --from-file=BILLING_SERVICE_SECRET="$AUTH_DIR/service-secret" \
+            --from-file=JWT_PUBLIC_KEY="$AUTH_DIR/publicKey.pem" \
             --from-literal=EVOLUTION_API_KEY="$EVOLUTION_API_KEY" \
             --dry-run=client -o yaml | kubectl apply -f -
 
@@ -253,7 +254,6 @@ jobs:
             --arg registry_api_url "$REGISTRY_API_URL" \
             --arg os_api_url "$OS_API_URL" \
             --arg auth_api_url "$AUTH_API_URL" \
-            --arg jwt_public_key "$JWT_PUBLIC_KEY" \
             --arg evolution_api_url "$EVOLUTION_API_URL" \
             --arg numero_recepcao "$BILLING_NUMERO_RECEPCAO" \
             --arg mp_gateway "$MERCADO_PAGO_GATEWAY" \
@@ -270,7 +270,6 @@ jobs:
                 REGISTRY_API_URL: $registry_api_url,
                 OS_API_URL: $os_api_url,
                 AUTH_API_URL: $auth_api_url,
-                JWT_PUBLIC_KEY: $jwt_public_key,
                 EVOLUTION_API_URL: $evolution_api_url,
                 BILLING_NUMERO_RECEPCAO: $numero_recepcao,
                 MERCADO_PAGO_GATEWAY: $mp_gateway,

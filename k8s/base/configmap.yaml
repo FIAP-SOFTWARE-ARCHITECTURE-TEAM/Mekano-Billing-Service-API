@@ -25,8 +25,7 @@ data:
   AUTH_API_URL: "REPLACE_WITH_AUTH_API_URL"
   BILLING_SERVICE_ID: "billing"
 
-  # Validação do JWT dos endpoints (chave pública Ed25519; não é segredo)
-  JWT_PUBLIC_KEY: "REPLACE_WITH_ED25519_PUBLIC_KEY"
+  # Validação do JWT dos endpoints; a chave pública (JWT_PUBLIC_KEY) vem do Secret, lida do Secrets Manager no CD
   JWT_ISSUER: "mekano-api"
   JWT_AUDIENCE: "mekano-api"
 
