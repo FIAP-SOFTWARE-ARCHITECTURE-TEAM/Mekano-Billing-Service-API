@@ -11,6 +11,10 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: mekano-billing-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/q/metrics"
+        prometheus.io/port: "8083"
     spec:
       serviceAccountName: mekano-billing-service
       imagePullSecrets:

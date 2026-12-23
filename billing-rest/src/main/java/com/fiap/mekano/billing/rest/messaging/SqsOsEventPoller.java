@@ -1,5 +1,8 @@
 package com.fiap.mekano.billing.rest.messaging;
 
+import java.util.HashMap;
+import java.util.Map;
+import com.fiap.mekano.billing.infrastructure.observability.Rastreamento;
 import com.fiap.mekano.billing.application.service.evento.MensagemInvalidaException;
 import com.fiap.mekano.billing.application.service.evento.ProcessadorEventosOs;
 import com.fiap.mekano.billing.domain.port.out.AlertaFalhaPort;
@@ -62,8 +65,11 @@ public class SqsOsEventPoller {
             for (Message mensagem : cliente.receiveMessage(ReceiveMessageRequest.builder()
                     .queueUrl(url).maxNumberOfMessages(10).waitTimeSeconds(1)
                     .messageSystemAttributeNames(MessageSystemAttributeName.MESSAGE_GROUP_ID)
+                    .messageAttributeNames("All")
                     .build()).messages()) {
-                if (!tratar(cliente, url, mensagem)) {
+                boolean tratada = Rastreamento.consumir("billing-os-events", atributosDe(mensagem),
+                        mensagem.body(), mensagem.messageId(), () -> tratar(cliente, url, mensagem));
+                if (!tratada) {
                     // Falha transitória: segue a ordem por OS (FIFO) e deixa o restante do lote para a reentrega.
                     break;
                 }
@@ -71,6 +77,16 @@ public class SqsOsEventPoller {
         } catch (RuntimeException exception) {
             Log.errorf(exception, "Falha ao consultar a fila do Billing");
         }
+    }
+
+    private static Map<String, String> atributosDe(Message mensagem) {
+        Map<String, String> atributos = new HashMap<>();
+        mensagem.messageAttributes().forEach((nome, valor) -> {
+            if (valor.stringValue() != null) {
+                atributos.put(nome, valor.stringValue());
+            }
+        });
+        return atributos;
     }
 
     /** @return {@code false} em falha transitória, para o chamador interromper o lote */

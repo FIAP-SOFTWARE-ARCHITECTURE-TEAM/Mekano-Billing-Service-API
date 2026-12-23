@@ -58,7 +58,8 @@ public class OutboxEventAdapter implements EventoSaidaPort, OutboxRelayPort {
                 .map(entity -> new EventoPendente(entity.eventId, entity.eventType,
                         entity.payload.hasNonNull("osUuid") ? UUID.fromString(entity.payload.get("osUuid").asText())
                                 : null,
-                        entity.payload.toString(), entity.attempts, entity.nextAttemptAt))
+                        entity.payload.toString(), entity.attempts, entity.nextAttemptAt,
+                        entity.traceParent, entity.correlationId))
                 .toList();
     }
 

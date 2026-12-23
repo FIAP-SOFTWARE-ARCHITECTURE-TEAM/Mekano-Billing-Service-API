@@ -12,7 +12,12 @@ public interface OutboxRelayPort {
      *                           falha; {@code null} quando elegível de imediato
      */
     record EventoPendente(UUID eventId, String eventType, UUID osUuid, String envelopeJson, int tentativas,
-                          LocalDateTime proximaTentativaEm) {
+                          LocalDateTime proximaTentativaEm, String traceparent, String correlationId) {
+
+        public EventoPendente(UUID eventId, String eventType, UUID osUuid, String envelopeJson, int tentativas,
+                              LocalDateTime proximaTentativaEm) {
+            this(eventId, eventType, osUuid, envelopeJson, tentativas, proximaTentativaEm, null, null);
+        }
 
         public EventoPendente(UUID eventId, String eventType, UUID osUuid, String envelopeJson, int tentativas) {
             this(eventId, eventType, osUuid, envelopeJson, tentativas, null);

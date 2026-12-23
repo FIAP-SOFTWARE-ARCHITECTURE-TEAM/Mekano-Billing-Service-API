@@ -73,8 +73,8 @@ class BillingPersistenceIntegrationTest {
     Flyway flyway;
 
     @Test
-    void flywayAplicaAsDezMigrationsDoZero() {
-        assertThat(flyway.info().applied()).hasSize(10);
+    void flywayAplicaAsOnzeMigrationsDoZero() {
+        assertThat(flyway.info().applied()).hasSize(11);
         assertThat(entityManager.createNativeQuery("""
                 select count(*) from information_schema.tables
                  where table_schema = 'public'

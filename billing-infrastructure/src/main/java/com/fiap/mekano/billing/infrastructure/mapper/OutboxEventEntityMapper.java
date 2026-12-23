@@ -1,5 +1,6 @@
 package com.fiap.mekano.billing.infrastructure.mapper;
 
+import com.fiap.mekano.billing.infrastructure.observability.Rastreamento;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fiap.mekano.billing.domain.event.EventoSaida;
@@ -30,6 +31,8 @@ public class OutboxEventEntityMapper {
         entity.status = "PENDING";
         entity.attempts = 0;
         entity.payload = toEnvelope(evento);
+        entity.traceParent = Rastreamento.traceparentAtual();
+        entity.correlationId = Rastreamento.correlacaoAtual();
         return entity;
     }
 

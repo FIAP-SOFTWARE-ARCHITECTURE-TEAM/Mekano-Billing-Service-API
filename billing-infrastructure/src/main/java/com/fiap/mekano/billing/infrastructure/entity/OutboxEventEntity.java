@@ -56,4 +56,11 @@ public class OutboxEventEntity {
 
     @Column(name = "published_at")
     public LocalDateTime publishedAt;
+
+    /** Contexto W3C e correlacao de quem gravou o evento, para o relay propagar (RN-056). */
+    @Column(name = "trace_parent", length = 55)
+    public String traceParent;
+
+    @Column(name = "correlation_id", length = 100)
+    public String correlationId;
 }

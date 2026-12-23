@@ -42,3 +42,6 @@ data:
   MERCADO_PAGO_EXTERNAL_POS_ID: ""
   MERCADO_PAGO_NOTIFICATION_URL: ""
   MERCADO_PAGO_WEBHOOK_TOLERANCIA: "5m"
+
+  # Traces para o Tempo do namespace observability (RN-056); OTEL_SDK_DISABLED="true" desliga
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://tempo.observability.svc.cluster.local:4317"
