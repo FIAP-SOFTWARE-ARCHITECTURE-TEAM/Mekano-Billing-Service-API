@@ -55,6 +55,13 @@ data "aws_iam_policy_document" "billing_messaging" {
     actions   = ["sqs:SendMessage"]
     resources = [data.aws_sqs_queue.os_inbound.arn]
   }
+
+  statement {
+    sid       = "AllowSendBillingOsEventsDlq"
+    effect    = "Allow"
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.billing_os_events_dlq.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "billing_messaging" {

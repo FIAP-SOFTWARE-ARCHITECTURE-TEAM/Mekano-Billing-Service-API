@@ -1,131 +1,141 @@
-﻿# Mekano Billing Service API
+# Mekano Billing Service API
 
-Serviço de **orçamentos e faturamento/pagamentos** do Mekano. A fundação Java/Maven/Quarkus está configurada em quatro módulos seguindo Clean Architecture. O domínio e os casos de uso centrais estão implementados.
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-Billing-Service-API&metric=alert_status)](https://sonarcloud.io/summary/overall?id=FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-Billing-Service-API) [![Cobertura](https://sonarcloud.io/api/project_badges/measure?project=FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-Billing-Service-API&metric=coverage)](https://sonarcloud.io/summary/overall?id=FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-Billing-Service-API)
 
-> **Estado atual:** T4–T6 entregaram persistência PostgreSQL/Flyway e outbox transacional, API REST `/api/v4` e runtime local Docker Compose; T7 adicionou cenários de aceitação BDD e coleção Postman em `feature/billing-acceptance-docs`. O recurso `/api/v4/mercado-pago` integra a Orders API com QR Code dinâmico, webhook, sincronização e simulação, mantendo o `/pagamentos` manual inalterado — implementado na branch `feature/mercado-pago`, ainda sem commit, para validação manual. A suíte `verify` está verde com 73 testes. O evento de confirmação fica no outbox como JSON persistente; não há broker nem dispatcher. A chamada automática na finalização da OS depende do futuro microsserviço de OS/broker. Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Os papéis legados descritos abaixo são apenas referência. Sonar/gate de cobertura e Evolution permanecem pendentes (T8–T9).
+Serviço de **orçamentos, adendos e pagamentos**: gera o orçamento a partir do diagnóstico, controla o prazo de 72 h, cobra pelo Mercado Pago (ou registro manual), estorna e avisa o cliente por WhatsApp.
 
-## Missão e limites
+**Banco: PostgreSQL (relacional, próprio).** Valores financeiros e unicidade (um orçamento vigente por OS, um pagamento por cobrança) exigem transações e restrições do banco; o outbox participa da mesma transação.
 
-O Billing será responsável pelo ciclo de vida do orçamento e pelo registro/estado dos pagamentos. Deve manter esses dados no próprio serviço e referenciar recursos de outros serviços por identificadores, sem dependências de banco compartilhado.
+Stack: Java 17, Quarkus 3.36, Maven multi-módulo, Flyway, Cucumber.
 
-Não é responsabilidade deste serviço manter ordens de serviço, catálogo de clientes/veículos/peças, estoque, movimentos de estoque ou entrega de veículos. O UUID da OS é uma referência externa sem FK; o Billing não atualiza seu estado.
+## Arquitetura do produto
 
-## Fundação implementada
-
-O domínio permanece puro. Os serviços de aplicação são beans CDI com constructor injection; operações de escrita usam `@Transactional`. Adapters JPA implementam os ports de orçamento, pagamento e outbox. O outbox e a confirmação do pagamento participam da mesma transação PostgreSQL.
-
-| Etapa | Situação |
-|---|---|
-| T4 — persistência/outbox | Implementada: migrations Flyway próprias V1–V5, entidades e adapters JPA; testes Quarkus com PostgreSQL 16 DevServices. |
-| T5 — REST | Implementada: orçamento, pagamento manual e Mercado Pago em `/api/v4`, DTOs validados, RFC 7807 para erros de domínio/validação e testes REST Assured. |
-| T6 — runtime local | Implementada: Dockerfile fast-jar Java 17 e Compose isolado com Billing + PostgreSQL 16. |
-| T10 — Mercado Pago | Implementada em `feature/mercado-pago`: Orders API com QR dinâmico, webhook, sincronização, simulação, QR PNG e consultas somente leitura de POS/loja; suíte `verify` com 73 testes verdes. |
-
-| Tecnologia | Configuração atual |
-|---|---|
-| Java | 17 |
-| Quarkus | 3.36.0 |
-| Build | Maven multi-módulo; Maven Wrapper 3.3.4 com Maven 3.9.15 |
-| Persistência | PostgreSQL 16, Hibernate ORM/Panache e Flyway V1–V5 |
-| Integração de pagamento | Mercado Pago Orders API (`/v1/orders`), QR dinâmico, webhook e gateway `fake` para testes |
-| Runtime local | Docker Compose: Billing API na porta 8083 e banco na 5435 |
-| CI | `./mvnw -B -ntp verify` em push de `main`/`feature/**` e pull requests para `main` |
-
-As versões seguem os padrões verificados nos repositórios Mekano Supplies e Registry.
-
-## Endpoints de negócio
-
-Base local: `http://localhost:8083/api/v4`.
-
-| Método | Rota | Acesso |
-|---|---|---|
-| `POST` | `/orcamentos` | Público neste estágio |
-| `GET` | `/orcamentos/{orcamentoUuid}` | Público neste estágio; UUID interno do orçamento |
-| `POST` | `/orcamentos/{orcamentoUuid}/aprovar` | Público neste estágio, por UUID interno do orçamento |
-| `POST` | `/orcamentos/{orcamentoUuid}/reprovar` | Público neste estágio, por UUID interno do orçamento |
-| `POST` | `/pagamentos` | Público neste estágio |
-| `GET` | `/pagamentos/{pagamentoUuid}` | Público neste estágio; UUID interno do pagamento |
-| `POST` | `/pagamentos/{pagamentoUuid}/confirmar` | Público neste estágio; registro manual |
-| `POST` | `/mercado-pago/pedidos` | Público neste estágio; idempotente por orçamento (informe `orcamentoUuid` ou `ordemServicoUuid`) |
-| `GET` | `/mercado-pago/pedidos/{pedidoUuid}` | Público neste estágio; UUID interno do pedido |
-| `GET` | `/mercado-pago/pedidos?ordemServicoUuid=...` | Público neste estágio; UUID da OS no serviço de OS |
-| `GET` | `/mercado-pago/pedidos/{pedidoUuid}/qrcode.png` | Público neste estágio; PNG do QR |
-| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/sincronizar` | Público neste estágio |
-| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/tentar-novamente` | Público neste estágio |
-| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/cancelar` | Público neste estágio |
-| `POST` | `/mercado-pago/pedidos/{pedidoUuid}/simular-pagamento` | Público em `fake`/dev/test |
-| `POST` | `/mercado-pago/webhooks` | Público; notificação do Mercado Pago |
-| `GET` | `/mercado-pago/pos`, `/mercado-pago/lojas`, `/mercado-pago/configuracao` | Público neste estágio; listagem somente leitura |
-
-Erros de domínio e validação retornam `application/problem+json`. Como referência do monólito, o GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID, e a criação atual do Billing não tinha equivalente legado. A confirmação de pagamento seguia `admin`/`financeiro` no `OrdemDeServicoResource.confirmarPagamento` (AGENTS.md registra a mesma política para `PagamentoResource`). Esses papéis são apenas contexto histórico: não são aplicados pelo Billing. Ver [arquitetura](docs/01-arquitetura.md) e [operação](docs/06-operacao-local.md).
-
-## Roadmap
-
-O sequenciamento detalhado, dependências e critérios de aceite estão em [`docs/02-plano-de-tarefas.md`](docs/02-plano-de-tarefas.md).
-
-1. `start`: bootstrap e documentação desta branch.
-2. `feature/billing-foundation`: POMs, wrapper, skeleton Quarkus e CI de build (fundação implementada).
-3. Domínio implementado em `feature/billing-domain`.
-4. `feature/billing-use-cases`: casos de uso implementados.
-5. T4–T6 (`feature/entities-resources-databases`): persistência/outbox, REST e runtime local implementados juntos nesta branch; os nomes planejados das etapas estão descritos no plano.
-6. `feature/billing-acceptance-docs` (T7): cenários BDD em [`docs/07-aceitacao-bdd.md`](docs/07-aceitacao-bdd.md) e coleção Postman em [`docs/postman/`](docs/postman/) implementados.
-7. `feature/billing-quality-gates` (T8): suíte de aceitação, relatório e gate de cobertura de 80% pendentes.
-8. `feature/billing-evolution-whatsapp` (T9): Evolution continua pendente e só começa após os gates.
-9. T10 — Mercado Pago (`feature/mercado-pago`): Orders API com QR dinâmico, webhook, sincronização, simulação e QR PNG implementados; integração automática via OS/broker pendente. Ver [`docs/08-integracao-mercado-pago.md`](docs/08-integracao-mercado-pago.md).
-
-## Verificar o build
-
-Com Java 17 e Docker disponíveis, valide todos os módulos com `.\mvnw.cmd -B -ntp verify` no Windows ou `./mvnw -B -ntp verify` em Linux/macOS. Os testes de integração usam PostgreSQL 16 via DevServices. Para subir o runtime local, execute `docker compose up -d --build`; sem `.env`, o Compose usa `billing-db`/`billing-api` com `QUARKUS_PROFILE=prod` e gateway `mercado-pago` sem simulação. Para testar o fluxo de pagamento localmente sem credenciais, crie `.env` a partir de `.env.example` (que define `MERCADO_PAGO_GATEWAY=fake` e habilita a simulação). O usuário e a senha do banco têm default `mekano`/`mekano` para desenvolvimento local. A API não exige autenticação neste estágio. Instruções completas estão em [`docs/06-operacao-local.md`](docs/06-operacao-local.md) e em [`docs/08-integracao-mercado-pago.md`](docs/08-integracao-mercado-pago.md).
-
-O projeto segue um fluxo acadêmico resetável, sem produção. `docker compose down -v` apaga permanentemente o volume local próprio do Billing; não deve ser executado contra recursos compartilhados ou ambientes externos.
-
-## Infraestrutura e Deploy (AWS / EKS)
-
-A infraestrutura e o deploy são separados em stacks independentes integrados à infra compartilhada (VPC e EKS descobertos via `data` sources) e aos recursos de mensageria do `Mekano-OS-Service-API` (`os-events.fifo` e `os-inbound.fifo`), seguindo o padrão do ecossistema Mekano:
-
-| Diretório | Escopo | Execução |
-|---|---|---|
-| `terraform/database/` | RDS PostgreSQL 16 exclusivo (`mekano_billing`), SG, Subnet Group e Secrets Manager (`mekano/<env>/mekano-billing-service/db`) | Manual ou via [infra-database.yml](.github/workflows/infra-database.yml) |
-| `terraform/app/` | Fila SQS FIFO (`billing-os-events.fifo` + DLQ), assinatura em `os-events.fifo` (filtro `DiagnosticoFinalizado`) e IAM Role (IRSA com envio para `os-inbound.fifo`) | Automático no [cd.yml](.github/workflows/cd.yml) |
-| `k8s/` | Manifests Kubernetes com Kustomize (`ServiceAccount`, `ConfigMap`, `Deployment`, `Service`, `Ingress` `/api/billing -> /api/v4`, `HPA`) | Automático no [cd.yml](.github/workflows/cd.yml) |
-
-### Execução manual (opcional)
-
-> Pré-requisitos: VPC e cluster EKS compartilhados provisionados e stack `terraform/app` do `Mekano-OS-Service-API` já aplicada (`os-events.fifo` e `os-inbound.fifo`).
-
-```bash
-# 1. Banco de dados (rodar primeiro)
-cd terraform/database
-cp backend.hcl.example backend.hcl && cp terraform.tfvars.example terraform.tfvars
-terraform init -backend-config=backend.hcl
-terraform apply
-
-# 2. Recursos AWS da aplicação (SQS, assinatura SNS e IRSA)
-cd ../app
-cp backend.hcl.example backend.hcl && cp terraform.tfvars.example terraform.tfvars
-terraform init -backend-config=backend.hcl
-terraform apply
-
-# 3. Deploy no EKS
-aws eks update-kubeconfig --name mekano-shared-eks --region us-east-1
-kubectl apply -k ../../k8s/overlays/prod
+```mermaid
+flowchart LR
+    U["Cliente e equipe"] -->|login| SLS["Serverless: login JWT"]
+    SLS -->|REST interno| REG["Registry<br/>PostgreSQL"]
+    U -->|REST com JWT| OS["OS<br/>PostgreSQL"]
+    U -->|REST com JWT| BIL["Billing<br/>PostgreSQL"]
+    U -->|REST com JWT| EXE["Execution<br/>DynamoDB"]
+    U -->|REST com JWT| REG
+    U -->|REST com JWT| SUP["Supplies<br/>PostgreSQL"]
+    OS -->|"SNS os-events.fifo"| BIL
+    OS -->|"SNS os-events.fifo"| EXE
+    OS -->|"SNS os-events.fifo"| SUP
+    BIL -->|"SQS os-inbound.fifo"| OS
+    EXE -->|"SQS os-inbound.fifo"| OS
+    SUP -->|"SQS os-inbound.fifo"| OS
+    OS -->|REST| REG
+    SUP -->|REST| REG
+    BIL -->|REST| REG
+    BIL -->|REST| OS
+    EXE -->|REST| OS
+    BIL <-->|"pagamento e webhook"| MP["Mercado Pago"]
+    BIL -->|avisos| WA["Evolution API (WhatsApp)"]
+    classDef atual fill:#ffd54f,stroke:#e65100,stroke-width:3px,color:#000
+    class BIL atual
 ```
 
-### Secrets e Variables no GitHub Actions
+## Eventos deste serviço
 
-- **Secrets:** `GHCR_PULL_TOKEN` (PAT com `read:packages`), `MERCADO_PAGO_ACCESS_TOKEN` (opcional em modo `fake`), `MERCADO_PAGO_WEBHOOK_SECRET` (opcional)
-- **Variables:** `AWS_ROLE_ARN` (OIDC), `AWS_REGION`, `VPC_NAME`, `EKS_CLUSTER_NAME`, `K8S_NAMESPACE`, `TF_STATE_BUCKET`, `GHCR_PULL_USER`, `MERCADO_PAGO_GATEWAY`, `MERCADO_PAGO_PERMITIR_SIMULACAO`, `MERCADO_PAGO_USER_ID`, `MERCADO_PAGO_EXTERNAL_POS_ID`, `MERCADO_PAGO_NOTIFICATION_URL`
+```mermaid
+flowchart LR
+    T["SNS os-events.fifo"] -->|"DiagnosticoFinalizado, OSFinalizada, OSCancelada, RefazerOrcamentoSolicitado"| Q["SQS billing-os-events.fifo"]
+    Q --> BIL["Billing"]
+    BIL -->|"OrcamentoGerado, OrcamentoAprovado, OrcamentoReprovado, OrcamentoExpirado, PagamentoConfirmado, PagamentoEstornado, CobrancaFalhou"| IN["SQS os-inbound.fifo (OS)"]
+```
+
+## Saga coreografada
+
+**Escolha:** Saga coreografada por eventos, sem orquestrador central (RN-049, ADR-010).
+
+**Justificativa:** os serviços ficam menos acoplados, não há um orquestrador que seja ponto único de falha e a solução reaproveita o que a OS e a Execução já usavam (outbox transacional e consumidor idempotente por `eventId`). O custo é que o fluxo fica distribuído e precisa ser rastreado pelos eventos, o que é compensado com `X-Correlation-Id` e `traceparent` propagados nas mensagens.
+
+| Passo | Eventos | Se falhar ou for desfeito | Quem compensa |
+|---|---|---|---|
+| 1. Abertura da OS | `OrdemDeServicoCriada` (OS) | `OSCancelada` | Execution tira a OS da fila |
+| 2. Diagnóstico e orçamento | `DiagnosticoFinalizado` (OS), `OrcamentoGerado` (Billing) | `OrcamentoReprovado` ou `OrcamentoExpirado` (72 h) | OS cancela a OS (no adendo, só descarta os itens pendentes) |
+| 3. Aprovação e reserva de peças | `OrcamentoAprovado` (Billing), `ReservaPecasSolicitada` (OS) | `ReservaPecasRecusada` (Supplies): peça inexistente ou inativa | OS volta a aguardar aprovação e publica `RefazerOrcamentoSolicitado`; Billing refaz o orçamento; Execution tira a OS da fila |
+| 4. Finalização e cobrança | `ExecucaoFinalizada` (Execution), `OSFinalizada` (OS) | `CobrancaFalhou` (Billing) | OS volta ao status anterior; Supplies desfaz a baixa; Execution reabre o reparo |
+| 5. Pagamento e entrega | `PagamentoConfirmado` (Billing) | `PagamentoEstornado` | OS bloqueia a entrega |
+| Cancelamento da OS | `OSCancelada` (OS) | etapa terminal | Supplies libera e devolve peças; Billing cancela a cobrança ou estorna; Execution encerra |
+
+**O que este serviço compensa:** refaz o orçamento quando a reserva de peças é recusada (`RefazerOrcamentoSolicitado`); cancela o pedido em aberto ou estorna o pago quando a OS é cancelada; e publica `CobrancaFalhou` quando a cobrança automática falha, o que dispara a compensação nos demais.
+
+## Executar localmente
+
+Pré-requisitos: Java 17, Docker e Node.js (para gerar o token de teste).
+
+```bash
+cp .env.example .env                          # gateway fake, integrações simuladas
+export $(node scripts/gerar-jwt-teste.mjs)    # JWT_PUBLIC_KEY e JWT_TESTE (15 min)
+docker compose up -d --build                  # API 8083, PostgreSQL 5435
+```
+
+Sem `.env`, o Compose usa o gateway real do Mercado Pago sem simulação. Detalhes em [docs/06-operacao-local.md](docs/06-operacao-local.md) e [docs/08-integracao-mercado-pago.md](docs/08-integracao-mercado-pago.md). `docker compose down -v` apaga o volume local do Billing.
+
+## API
+
+Prefixo `/api/v4`: `/orcamentos` (criar, consultar, aprovar, reprovar, adendos), `/pagamentos` (manual) e `/mercado-pago` (pedidos, QR, sincronização, simulação em dev/test, webhook). Todas as rotas exigem JWT, exceto o webhook, validado por `x-signature`. Erros em `application/problem+json` (`400` entrada inválida, `409` conflito de estado).
+
+Swagger UI em `http://localhost:8083/q/swagger-ui` e OpenAPI em `/q/openapi`, **habilitados em todos os perfis**.
+
+No cluster, o Ingress só publica a API (não publica `/q`), então use port-forward:
+
+```bash
+kubectl -n mekano port-forward svc/mekano-billing-service 9080:80
+# http://localhost:9080/q/swagger-ui
+```
+
+Coleções Postman: [serviço](docs/postman/mekano-billing-service.postman_collection.json) (variável `token`) e [Mercado Pago](docs/postman/mekano-billing-mercado-pago.postman_collection.json).
+
+## Testes e cobertura
+
+```bash
+./mvnw -B -ntp verify   # requer Docker (PostgreSQL via DevServices)
+```
+
+Relatório agregado: `billing-coverage/target/site/jacoco/index.html`. O build falha abaixo de **80%** de instruções e linhas (RN-052).
+
+**Evidência medida com JaCoCo em 22/12/2026** (`verify` local com sucesso: 315 testes, 0 falhas, 0 erros, 0 ignorados):
+
+| Escopo | Linhas | Instruções | Ramos |
+|---|---|---|---|
+| Agregado (4 módulos) | **91,4%** (2370/2592) | 90,3% | 73,5% |
+
+SonarCloud: [FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-Billing-Service-API](https://sonarcloud.io/summary/overall?id=FIAP-SOFTWARE-ARCHITECTURE-TEAM_Mekano-Billing-Service-API). O plano Free só analisa a branch principal e os PRs voltados para ela, então os badges refletem essa branch e podem não incluir o que ainda está em PR.
+
+## Testes BDD (RN-054)
+
+Cenários Gherkin em português, em [billing-rest/src/test/resources/features](billing-rest/src/test/resources/features), rodam com Cucumber dentro da aplicação no `verify` e cobrem fluxo completo, orçamento, adendo, pagamento, falha de cobrança e cancelamento. API, autenticação, consumidor, outbox, jobs e PostgreSQL são reais; Mercado Pago, SQS, OS, Registry e WhatsApp são simulados. Relatório: `billing-rest/target/cucumber-reports/cucumber.html` (o CI do PR publica como artefato).
+
+## CI/CD e deploy
+
+- **CI** ([ci.yml](.github/workflows/ci.yml)), em push e PR para `main`: `verify` (com o gate), Newman e SonarCloud.
+- **CD** ([cd.yml](.github/workflows/cd.yml)), em push na `main` ou manual: imagem no GHCR, `terraform/app` (fila `billing-os-events.fifo`, assinatura no SNS, IRSA) e deploy no EKS `mekano-eks`, namespace `mekano`. O banco é criado por [infra-database.yml](.github/workflows/infra-database.yml). Rede e cluster vêm do repositório da OS, que deve ser aplicado antes.
+- Secrets do GitHub: `GHCR_PULL_TOKEN`, `EVOLUTION_API_KEY`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET`. Variáveis: `AWS_ROLE_ARN`, `REGISTRY_API_URL`, `OS_API_URL`, `AUTH_API_URL`, `EVOLUTION_API_URL`, `BILLING_NUMERO_RECEPCAO`, `MERCADO_PAGO_EXTERNAL_POS_ID`. O passo "Validar pré-requisitos do deploy" aponta o que faltar.
+- A chave pública do JWT e o segredo do serviço `billing` vêm do Secrets Manager criado pelo Serverless, não do GitHub.
+
+> **Estado do deploy:** os workflows, o Terraform e os manifestos existem no repositório, mas o deploy da fase 4 **ainda não foi executado nem validado na AWS** (22/12/2026). A integração real com Mercado Pago e o envio real por WhatsApp também não foram validados nos testes automatizados.
+
+## Observabilidade
+
+- Métricas Prometheus em `/q/metrics`; os pods têm as anotações `prometheus.io/*`.
+- Logs em JSON no perfil `prod`, com `X-Correlation-Id` (recebido ou gerado) e `traceId`.
+- Traces OpenTelemetry por OTLP (`OTEL_EXPORTER_OTLP_ENDPOINT`, desligue com `OTEL_SDK_DISABLED=true`); o contexto segue nas mensagens pelo atributo `traceparent`.
+- Métricas próprias, entre elas `billing_outbox_falha_definitiva_total`.
+- Painéis, alertas e a pilha (Prometheus, Grafana, Loki, Tempo, Alloy) ficam em [Mekano-infrastructure-Observability](https://github.com/FIAP-SOFTWARE-ARCHITECTURE-TEAM/Mekano-infrastructure-Observability).
 
 ## Documentação
 
-- [Índice de documentos](docs/README.md)
-- [Escopo e limites](docs/00-escopo.md)
-- [Arquitetura](docs/01-arquitetura.md)
-- [Plano de execução e branches](docs/02-plano-de-tarefas.md)
-- [Modelo de dados e migrations](docs/03-modelo-de-dados.md)
-- [Testes e qualidade](docs/04-testes-e-qualidade.md)
-- [Guia independente da Evolution API](docs/05-evolution-whatsapp.md)
-- [Operação local](docs/06-operacao-local.md)
-- [Cenários de aceitação BDD](docs/07-aceitacao-bdd.md)
-- [Integração Mercado Pago](docs/08-integracao-mercado-pago.md)
-- [Estado do workflow](.github/workflows/README.md)
+Índice em [docs/README.md](docs/README.md): [arquitetura](docs/01-arquitetura.md), [modelo de dados](docs/03-modelo-de-dados.md), [cenários BDD](docs/07-aceitacao-bdd.md), [Evolution API](docs/05-evolution-whatsapp.md).
+
+## Repositórios do produto
+
+- [OS (ordem de serviço, rede e cluster)](https://github.com/FIAP-SOFTWARE-ARCHITECTURE-TEAM/Mekano-OS-Service-API)
+- [Registry (cadastros)](https://github.com/FIAP-SOFTWARE-ARCHITECTURE-TEAM/Mekano-Registry-Service-API)
+- [Supplies (estoque e compras)](https://github.com/FIAP-SOFTWARE-ARCHITECTURE-TEAM/Mekano-Supplies-Purchase-Request-Service-API)
+- [Execution (fila e produção)](https://github.com/FIAP-SOFTWARE-ARCHITECTURE-TEAM/Mekano-Execution-Service-API)
+- [Serverless (login)](https://github.com/FIAP-SOFTWARE-ARCHITECTURE-TEAM/Mekano-Serverless)
+- [Observabilidade](https://github.com/FIAP-SOFTWARE-ARCHITECTURE-TEAM/Mekano-infrastructure-Observability)
+- [Documentação do produto](https://github.com/FIAP-SOFTWARE-ARCHITECTURE-TEAM/Mekano-DOCS)

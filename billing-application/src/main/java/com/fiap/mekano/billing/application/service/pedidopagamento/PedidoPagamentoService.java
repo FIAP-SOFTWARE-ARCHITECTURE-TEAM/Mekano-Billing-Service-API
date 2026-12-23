@@ -1,5 +1,6 @@
 package com.fiap.mekano.billing.application.service.pedidopagamento;
 
+import com.fiap.mekano.billing.application.service.pagamento.PagamentoEfeitos;
 import com.fiap.mekano.billing.domain.event.PagamentoConfirmadoEvent;
 import com.fiap.mekano.billing.domain.event.PedidoPagamentoCriadoEvent;
 import com.fiap.mekano.billing.domain.exception.DomainException;
@@ -9,10 +10,11 @@ import com.fiap.mekano.billing.domain.gateway.PedidoMercadoPago;
 import com.fiap.mekano.billing.domain.model.Orcamento;
 import com.fiap.mekano.billing.domain.model.PedidoPagamento;
 import com.fiap.mekano.billing.domain.model.StatusOrcamento;
+import com.fiap.mekano.billing.domain.model.StatusPagamento;
 import com.fiap.mekano.billing.domain.model.StatusPedidoPagamento;
 import com.fiap.mekano.billing.domain.port.out.MercadoPagoGatewayPort;
 import com.fiap.mekano.billing.domain.port.out.OrcamentoRepositoryPort;
-import com.fiap.mekano.billing.domain.port.out.PagamentoConfirmadoOutboxPort;
+import com.fiap.mekano.billing.domain.port.out.PagamentoRepositoryPort;
 import com.fiap.mekano.billing.domain.port.out.PedidoPagamentoRepositoryPort;
 import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -31,8 +33,9 @@ public class PedidoPagamentoService {
 
     private final OrcamentoRepositoryPort orcamentoRepository;
     private final PedidoPagamentoRepositoryPort pedidoRepository;
+    private final PagamentoRepositoryPort pagamentoRepository;
     private final MercadoPagoGatewayPort gateway;
-    private final PagamentoConfirmadoOutboxPort outboxPort;
+    private final PagamentoEfeitos efeitos;
     private final Event<PedidoPagamentoCriadoEvent> pedidoCriadoEvent;
 
     @Inject
@@ -41,19 +44,22 @@ public class PedidoPagamentoService {
     @Inject
     public PedidoPagamentoService(OrcamentoRepositoryPort orcamentoRepository,
                                   PedidoPagamentoRepositoryPort pedidoRepository,
+                                  PagamentoRepositoryPort pagamentoRepository,
                                   MercadoPagoGatewayPort gateway,
-                                  PagamentoConfirmadoOutboxPort outboxPort,
+                                  PagamentoEfeitos efeitos,
                                   Event<PedidoPagamentoCriadoEvent> pedidoCriadoEvent) {
         this.orcamentoRepository = orcamentoRepository;
         this.pedidoRepository = pedidoRepository;
+        this.pagamentoRepository = pagamentoRepository;
         this.gateway = gateway;
-        this.outboxPort = outboxPort;
+        this.efeitos = efeitos;
         this.pedidoCriadoEvent = pedidoCriadoEvent;
     }
 
     /**
-     * Ingresso idempotente para criação do pedido de pagamento do Mercado Pago.
-     * Pode ser chamado pelo endpoint REST de teste hoje e pelo consumidor do broker no futuro.
+     * Ingresso idempotente para criação do pedido de pagamento do Mercado Pago, usado pelo endpoint REST
+     * e pela cobrança automática ao consumir {@code OSFinalizada}. Um novo pedido só nasce quando o
+     * anterior expirou, foi cancelado ou estornado (RN-025).
      */
     @Transactional
     public ResultadoCriacaoPedido criar(UUID ordemServicoUuid, UUID orcamentoUuid) {
@@ -62,7 +68,7 @@ public class PedidoPagamentoService {
                 orcamento.getUuid(), orcamento.getOrdemServicoUuid());
 
         var existente = pedidoRepository.findByOrcamentoUuid(orcamento.getUuid());
-        if (existente.isPresent()) {
+        if (existente.isPresent() && !permiteNovoPedido(existente.get())) {
             PedidoPagamento pedido = existente.get();
             Log.infof("Criação de pedido em replay (idempotente): pedidoUuid=%s, status=%s",
                     pedido.getUuid(), pedido.getStatus());
@@ -71,6 +77,7 @@ public class PedidoPagamentoService {
             }
             return new ResultadoCriacaoPedido(pedido, false);
         }
+        exigirSemPagamentoManualValido(orcamento.getUuid());
 
         PedidoPagamento pedido = PedidoPagamento.criar(
                 orcamento.getUuid(),
@@ -80,6 +87,22 @@ public class PedidoPagamentoService {
         PedidoPagamento salvo = pedidoRepository.save(pedido);
         pedidoCriadoEvent.fire(new PedidoPagamentoCriadoEvent(salvo.getUuid()));
         return new ResultadoCriacaoPedido(salvo, true);
+    }
+
+    private boolean permiteNovoPedido(PedidoPagamento pedido) {
+        StatusPedidoPagamento status = pedido.getStatus();
+        return status == StatusPedidoPagamento.EXPIRADO || status == StatusPedidoPagamento.CANCELADO
+                || status == StatusPedidoPagamento.ESTORNADO;
+    }
+
+    /** ERR-058: pagamento duplicado é recusado (RN-023). */
+    private void exigirSemPagamentoManualValido(UUID orcamentoUuid) {
+        boolean pagoManual = pagamentoRepository.findByOrcamentoUuid(orcamentoUuid)
+                .map(pagamento -> pagamento.getStatus() == StatusPagamento.CONFIRMADO)
+                .orElse(false);
+        if (pagoManual) {
+            throw new DomainException(409, "já existe pagamento válido para este orçamento");
+        }
     }
 
     /**
@@ -133,7 +156,8 @@ public class PedidoPagamentoService {
     @Transactional
     public PedidoPagamento sincronizar(UUID pedidoUuid) {
         PedidoPagamento pedido = buscarParaAtualizacao(pedidoUuid);
-        if (pedido.getStatus().estaFinalizado()) {
+        // PAGO continua sincronizável: o estorno feito direto no Mercado Pago só chega por aqui (RN-004).
+        if (pedido.getStatus().estaFinalizado() && pedido.getStatus() != StatusPedidoPagamento.PAGO) {
             Log.infof("Sincronização ignorada para pedido finalizado: pedidoUuid=%s, status=%s",
                     pedidoUuid, pedido.getStatus());
             return pedido;
@@ -182,11 +206,7 @@ public class PedidoPagamentoService {
         if (pedido.getMercadoPagoOrderId() == null) {
             pedido.marcarAguardandoPagamento("SIMULADO-" + pedido.getUuid(), "SIMULACAO", "simulated");
         }
-        PagamentoConfirmadoEvent evento = pedido.confirmarPagamento("simulated");
-        pedidoRepository.save(pedido);
-        if (evento != null) {
-            outboxPort.registrar(evento);
-        }
+        confirmarPedido(pedido, "simulated");
         Log.infof("Pagamento simulado com sucesso: pedidoUuid=%s", pedidoUuid);
         return pedido;
     }
@@ -201,37 +221,44 @@ public class PedidoPagamentoService {
 
     public List<PedidoPagamento> listarPorOrdemServico(UUID ordemServicoUuid) {
         if (ordemServicoUuid == null) {
-            throw new DomainException(422, "ordemServicoUuid é obrigatório para listar pedidos de pagamento");
+            throw new DomainException(400, "ordemServicoUuid é obrigatório para listar pedidos de pagamento");
         }
         return pedidoRepository.findByOrdemServicoUuid(ordemServicoUuid);
     }
 
     private PedidoPagamento aplicarRespostaGateway(PedidoPagamento pedido, PedidoMercadoPago resposta) {
         String statusGateway = resposta.status() == null ? "" : resposta.status().toLowerCase(Locale.ROOT);
+        if (pedido.getStatus() == StatusPedidoPagamento.PAGO && !"refunded".equals(statusGateway)) {
+            // Pedido já pago: só o estorno altera o estado; "processed"/"paid" são reenvios idempotentes.
+            Log.infof("Resposta do gateway ignorada para pedido pago: pedidoUuid=%s, statusGateway=%s",
+                    pedido.getUuid(), statusGateway);
+            return pedido;
+        }
         switch (statusGateway) {
             case "processed", "paid" -> {
                 pedido.atualizarStatusGateway(resposta.statusDetail());
-                PagamentoConfirmadoEvent evento = pedido.confirmarPagamento(resposta.statusDetail());
-                pedidoRepository.save(pedido);
-                if (evento != null) {
-                    outboxPort.registrar(evento);
-                }
+                confirmarPedido(pedido, resposta.statusDetail());
             }
             case "canceled", "cancelled" -> {
                 pedido.atualizarStatusGateway(resposta.statusDetail());
                 pedido.marcarCancelado();
                 pedidoRepository.save(pedido);
             }
+            case "failed", "rejected", "refused" -> {
+                // Recusado: nenhum status novo; o pedido é cancelado, a entrega segue bloqueada, a recepção
+                // é avisada e um novo pedido pode ser gerado (RN-024, RN-025; interpretação).
+                pedido.atualizarStatusGateway(resposta.statusDetail());
+                pedido.marcarCancelado();
+                pedidoRepository.save(pedido);
+                efeitos.recusadoOuExpirado(pedido.getUuid(), pedido.getOrdemServicoUuid(), "RECUSADO");
+            }
             case "expired" -> {
                 pedido.atualizarStatusGateway(resposta.statusDetail());
                 pedido.marcarExpirado();
                 pedidoRepository.save(pedido);
+                efeitos.recusadoOuExpirado(pedido.getUuid(), pedido.getOrdemServicoUuid(), "EXPIRADO");
             }
-            case "refunded" -> {
-                pedido.atualizarStatusGateway(resposta.statusDetail());
-                pedido.marcarEstornado();
-                pedidoRepository.save(pedido);
-            }
+            case "refunded" -> registrarEstornoDoGateway(pedido, resposta);
             default -> {
                 pedido.marcarAguardandoPagamento(
                         resposta.orderId(), resposta.qrData(), resposta.statusDetail());
@@ -239,6 +266,50 @@ public class PedidoPagamentoService {
             }
         }
         return pedido;
+    }
+
+    /**
+     * Estorno informado pelo gateway (RN-004): pedido PAGO vira ESTORNADO e emite {@code PagamentoEstornado}
+     * uma única vez. Pedido que não estava pago é ignorado com log, sem erro nem rollback, para que webhook e
+     * sincronização nunca respondam 422 por isso. Reenvio com o pedido já estornado não é sincronizado.
+     */
+    private void registrarEstornoDoGateway(PedidoPagamento pedido, PedidoMercadoPago resposta) {
+        if (pedido.getStatus() != StatusPedidoPagamento.PAGO) {
+            Log.warnf("Estorno informado pelo gateway ignorado: pedido não estava pago. pedidoUuid=%s, status=%s",
+                    pedido.getUuid(), pedido.getStatus());
+            return;
+        }
+        pedido.atualizarStatusGateway(resposta.statusDetail());
+        pedido.marcarEstornado();
+        pedidoRepository.save(pedido);
+        efeitos.estornado(pedido.getOrcamentoUuid(), pedido.getOrdemServicoUuid(), pedido.getUuid(),
+                pedido.getValor());
+    }
+
+    /**
+     * Confirma o pagamento do pedido. Se o orçamento já tem pagamento manual válido, este pagamento é o
+     * excedente: é estornado no gateway e não gera {@code PagamentoConfirmado} (RN-023).
+     */
+    private void confirmarPedido(PedidoPagamento pedido, String statusDetail) {
+        PagamentoConfirmadoEvent evento = pedido.confirmarPagamento(statusDetail);
+        if (evento == null) {
+            pedidoRepository.save(pedido);
+            return;
+        }
+        boolean jaPagoManualmente = pagamentoRepository.findByOrcamentoUuid(pedido.getOrcamentoUuid())
+                .map(pagamento -> pagamento.getStatus() == StatusPagamento.CONFIRMADO)
+                .orElse(false);
+        if (jaPagoManualmente) {
+            Log.warnf("Pagamento duplicado estornado: pedidoUuid=%s, orcamentoUuid=%s",
+                    pedido.getUuid(), pedido.getOrcamentoUuid());
+            gateway.estornarPedido(pedido.getMercadoPagoOrderId());
+            pedido.marcarEstornado();
+            pedidoRepository.save(pedido);
+            return;
+        }
+        pedidoRepository.save(pedido);
+        efeitos.confirmado(pedido.getOrcamentoUuid(), pedido.getOrdemServicoUuid(), pedido.getUuid(),
+                pedido.getValor(), evento.confirmadoEm());
     }
 
     private PedidoPagamento buscarParaAtualizacao(UUID pedidoUuid) {
@@ -251,7 +322,7 @@ public class PedidoPagamentoService {
 
     private Orcamento resolverOrcamento(UUID ordemServicoUuid, UUID orcamentoUuid) {
         if (ordemServicoUuid == null && orcamentoUuid == null) {
-            throw new DomainException(422, "ordemServicoUuid ou orcamentoUuid é obrigatório");
+            throw new DomainException(400, "ordemServicoUuid ou orcamentoUuid é obrigatório");
         }
         if (orcamentoUuid != null) {
             Orcamento orcamento = orcamentoRepository.findByUuidForUpdate(orcamentoUuid)
@@ -285,7 +356,7 @@ public class PedidoPagamentoService {
             throw new DomainException(409, "pedido de pagamento só pode ser criado para orçamento aprovado");
         }
         if (orcamento.getOrdemServicoUuid() == null) {
-            throw new DomainException(422, "orçamento não está vinculado a uma ordem de serviço");
+            throw new DomainException(409, "orçamento não está vinculado a uma ordem de serviço");
         }
         if (ordemServicoSolicitada != null
                 && !ordemServicoSolicitada.equals(orcamento.getOrdemServicoUuid())) {

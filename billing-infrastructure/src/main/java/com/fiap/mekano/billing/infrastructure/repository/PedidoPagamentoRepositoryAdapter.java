@@ -16,6 +16,11 @@ import java.util.UUID;
 @ApplicationScoped
 public class PedidoPagamentoRepositoryAdapter implements PedidoPagamentoRepositoryPort {
 
+    private static final String SELECAO = "select p from PedidoPagamentoEntity p where ";
+    private static final String POR_UUID = SELECAO + "p.uuid = :valor";
+    private static final String POR_MERCADO_PAGO_ORDER_ID = SELECAO + "p.mercadoPagoOrderId = :valor";
+    private static final String POR_EXTERNAL_REFERENCE = SELECAO + "p.externalReference = :valor";
+
     private final EntityManager entityManager;
     private final PedidoPagamentoEntityMapper mapper;
 
@@ -45,7 +50,7 @@ public class PedidoPagamentoRepositoryAdapter implements PedidoPagamentoReposito
 
     @Override
     public Optional<PedidoPagamento> findByUuidForUpdate(UUID uuid) {
-        return consultar("p.uuid = :valor", uuid)
+        return consultar(POR_UUID, uuid)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE)
                 .getResultStream()
                 .findFirst()
@@ -54,7 +59,12 @@ public class PedidoPagamentoRepositoryAdapter implements PedidoPagamentoReposito
 
     @Override
     public Optional<PedidoPagamento> findByOrcamentoUuid(UUID orcamentoUuid) {
-        return consultar("p.orcamentoUuid = :valor", orcamentoUuid)
+        // Mais recente primeiro: o orçamento pode ter vários pedidos ao longo do tempo (RN-025).
+        return entityManager.createQuery(
+                        "select p from PedidoPagamentoEntity p where p.orcamentoUuid = :valor "
+                                + "order by p.criadoEm desc, p.id desc", PedidoPagamentoEntity.class)
+                .setParameter("valor", orcamentoUuid)
+                .setMaxResults(1)
                 .getResultStream()
                 .findFirst()
                 .map(mapper::toDomain);
@@ -73,7 +83,7 @@ public class PedidoPagamentoRepositoryAdapter implements PedidoPagamentoReposito
 
     @Override
     public Optional<PedidoPagamento> findByMercadoPagoOrderId(String mercadoPagoOrderId) {
-        return consultar("p.mercadoPagoOrderId = :valor", mercadoPagoOrderId)
+        return consultar(POR_MERCADO_PAGO_ORDER_ID, mercadoPagoOrderId)
                 .getResultStream()
                 .findFirst()
                 .map(mapper::toDomain);
@@ -81,19 +91,18 @@ public class PedidoPagamentoRepositoryAdapter implements PedidoPagamentoReposito
 
     @Override
     public Optional<PedidoPagamento> findByExternalReference(String externalReference) {
-        return consultar("p.externalReference = :valor", externalReference)
+        return consultar(POR_EXTERNAL_REFERENCE, externalReference)
                 .getResultStream()
                 .findFirst()
                 .map(mapper::toDomain);
     }
 
     private Optional<PedidoPagamentoEntity> buscarEntity(UUID uuid) {
-        return consultar("p.uuid = :valor", uuid).getResultStream().findFirst();
+        return consultar(POR_UUID, uuid).getResultStream().findFirst();
     }
 
-    private jakarta.persistence.TypedQuery<PedidoPagamentoEntity> consultar(String condicao, Object valor) {
-        return entityManager.createQuery(
-                        "select p from PedidoPagamentoEntity p where " + condicao, PedidoPagamentoEntity.class)
+    private jakarta.persistence.TypedQuery<PedidoPagamentoEntity> consultar(String jpql, Object valor) {
+        return entityManager.createQuery(jpql, PedidoPagamentoEntity.class)
                 .setParameter("valor", valor);
     }
 }

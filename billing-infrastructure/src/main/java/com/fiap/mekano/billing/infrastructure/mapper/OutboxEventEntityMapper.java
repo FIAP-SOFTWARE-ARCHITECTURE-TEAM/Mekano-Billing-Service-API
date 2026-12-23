@@ -1,8 +1,10 @@
 package com.fiap.mekano.billing.infrastructure.mapper;
 
+import com.fiap.mekano.billing.infrastructure.observability.Rastreamento;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fiap.mekano.billing.domain.event.PagamentoConfirmadoEvent;
+import com.fiap.mekano.billing.domain.event.EventoSaida;
+import com.fiap.mekano.billing.domain.event.EventosBilling;
 import com.fiap.mekano.billing.infrastructure.entity.OutboxEventEntity;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -19,27 +21,30 @@ public class OutboxEventEntityMapper {
         this.objectMapper = objectMapper;
     }
 
-    public OutboxEventEntity toEntity(PagamentoConfirmadoEvent evento) {
+    public OutboxEventEntity toEntity(EventoSaida evento) {
         OutboxEventEntity entity = new OutboxEventEntity();
         entity.uuid = UUID.randomUUID();
-        entity.eventType = PagamentoConfirmadoEvent.class.getSimpleName();
-        entity.aggregateUuid = evento.pagamentoUuid();
-        entity.occurredAt = evento.confirmadoEm();
+        entity.eventId = evento.eventId();
+        entity.eventType = evento.eventType();
+        entity.aggregateUuid = evento.aggregateUuid();
+        entity.occurredAt = evento.occurredAt();
         entity.status = "PENDING";
-        entity.payload = toPayload(evento);
+        entity.attempts = 0;
+        entity.payload = toEnvelope(evento);
+        entity.traceParent = Rastreamento.traceparentAtual();
+        entity.correlationId = Rastreamento.correlacaoAtual();
         return entity;
     }
 
-    private ObjectNode toPayload(PagamentoConfirmadoEvent evento) {
-        ObjectNode payload = objectMapper.createObjectNode();
-        payload.put("pagamentoUuid", evento.pagamentoUuid().toString());
-        payload.put("orcamentoUuid", evento.orcamentoUuid().toString());
-        if (evento.ordemServicoUuid() != null) {
-            payload.put("ordemServicoUuid", evento.ordemServicoUuid().toString());
-        }
-        payload.put("referenciaExterna", evento.referenciaExterna());
-        payload.put("valor", evento.valor().valor());
-        payload.put("confirmadoEm", evento.confirmadoEm().toString());
-        return payload;
+    /** Envelope comum do contrato (API_CONTRACTS §6.1) com os campos do tipo. */
+    ObjectNode toEnvelope(EventoSaida evento) {
+        ObjectNode envelope = objectMapper.createObjectNode();
+        envelope.put("eventId", evento.eventId().toString());
+        envelope.put("eventType", evento.eventType());
+        envelope.put("version", EventoSaida.VERSAO);
+        envelope.put("osUuid", evento.osUuid().toString());
+        envelope.put("occurredAt", EventosBilling.instanteUtc(evento.occurredAt()));
+        evento.campos().forEach((chave, valor) -> envelope.set(chave, objectMapper.valueToTree(valor)));
+        return envelope;
     }
 }

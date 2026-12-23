@@ -5,6 +5,8 @@ import com.fiap.mekano.billing.domain.exception.DomainException;
 import com.fiap.mekano.billing.domain.model.PedidoPagamento;
 import com.fiap.mekano.billing.rest.api.dto.CriarPedidoPagamentoRequest;
 import com.fiap.mekano.billing.rest.api.dto.PedidoPagamentoResponse;
+import com.fiap.mekano.billing.rest.security.AcessoCliente;
+import com.fiap.mekano.billing.rest.security.Perfis;
 import com.fiap.mekano.billing.rest.qrcode.QrCodePngGenerator;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -52,19 +54,22 @@ public class PedidoPagamentoResource {
 
     private final PedidoPagamentoService pedidoPagamentoService;
     private final QrCodePngGenerator qrCodePngGenerator;
+    private final AcessoCliente acessoCliente;
     private final UriInfo uriInfo;
 
     @Inject
     public PedidoPagamentoResource(PedidoPagamentoService pedidoPagamentoService,
-                                   QrCodePngGenerator qrCodePngGenerator,
+                                   QrCodePngGenerator qrCodePngGenerator, AcessoCliente acessoCliente,
                                    @Context UriInfo uriInfo) {
         this.pedidoPagamentoService = pedidoPagamentoService;
         this.qrCodePngGenerator = qrCodePngGenerator;
+        this.acessoCliente = acessoCliente;
         this.uriInfo = uriInfo;
     }
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
+    @Perfis({Perfis.RECEPCIONISTA, Perfis.CLIENTE})
     @Operation(operationId = "criarPedidoPagamento",
             summary = "Cria ou reaproveita o pedido de pagamento com QR dinâmico",
             description = "Ingresso idempotente por orçamento. Informe `orcamentoUuid` ou "
@@ -78,13 +83,18 @@ public class PedidoPagamentoResource {
                     description = "Orçamento não encontrado ou nenhum orçamento aprovado para a OS"),
             @APIResponse(responseCode = "409",
                     description = "Orçamento não aprovado, OS divergente ou múltiplos orçamentos aprovados"),
-            @APIResponse(responseCode = "422",
+            @APIResponse(responseCode = "400",
                     description = "Nem orcamentoUuid nem ordemServicoUuid foram informados")
     })
     public Response criar(
             @RequestBody(description = "Orçamento aprovado que originará o pedido. Use orcamentoUuid ou "
                     + "ordemServicoUuid; se ambos forem informados, precisam pertencer à mesma OS.")
             @NotNull @Valid CriarPedidoPagamentoRequest request) {
+        if (request.orcamentoUuid() != null) {
+            acessoCliente.exigirDonoDoOrcamento(request.orcamentoUuid());
+        } else {
+            acessoCliente.exigirDonoDaOrdemServico(request.ordemServicoUuid());
+        }
         var resultado = pedidoPagamentoService.criar(
                 request.ordemServicoUuid(), request.orcamentoUuid());
         PedidoPagamento pedido = pedidoPagamentoService.buscar(resultado.pedido().getUuid());
@@ -101,6 +111,7 @@ public class PedidoPagamentoResource {
 
     @GET
     @Path("/{pedidoUuid}")
+    @Perfis({Perfis.RECEPCIONISTA, Perfis.CLIENTE})
     @Operation(operationId = "buscarPedidoPagamento",
             summary = "Consulta um pedido de pagamento pelo UUID interno",
             description = "Retorna o pedido de pagamento usando o UUID interno do Billing. "
@@ -112,10 +123,11 @@ public class PedidoPagamentoResource {
     public PedidoPagamentoResponse buscar(
             @Parameter(description = DESCRICAO_PEDIDO_UUID, required = true)
             @PathParam("pedidoUuid") UUID pedidoUuid) {
-        return PedidoPagamentoResponse.from(pedidoPagamentoService.buscar(pedidoUuid));
+        return PedidoPagamentoResponse.from(buscarDoCliente(pedidoUuid));
     }
 
     @GET
+    @Perfis({Perfis.RECEPCIONISTA, Perfis.CLIENTE})
     @Operation(operationId = "listarPedidosPagamento",
             summary = "Lista os pedidos de pagamento de uma ordem de serviço",
             description = "Retorna todos os pedidos de pagamento vinculados ao UUID da OS informado. "
@@ -123,12 +135,13 @@ public class PedidoPagamentoResource {
                     + "do orçamento.")
     @APIResponses({
             @APIResponse(responseCode = "200", description = "Lista de pedidos da OS"),
-            @APIResponse(responseCode = "422", description = "ordemServicoUuid não informado")
+            @APIResponse(responseCode = "400", description = "ordemServicoUuid não informado")
     })
     public List<PedidoPagamentoResponse> listar(
             @Parameter(description = "UUID da Ordem de Serviço (OS) no serviço de OS, externo ao Billing.",
                     required = true)
             @QueryParam("ordemServicoUuid") UUID ordemServicoUuid) {
+        acessoCliente.exigirDonoDaOrdemServico(ordemServicoUuid);
         return pedidoPagamentoService.listarPorOrdemServico(ordemServicoUuid).stream()
                 .map(PedidoPagamentoResponse::from)
                 .toList();
@@ -137,6 +150,7 @@ public class PedidoPagamentoResource {
     @GET
     @Path("/{pedidoUuid}/qrcode.png")
     @Produces("image/png")
+    @Perfis({Perfis.RECEPCIONISTA, Perfis.CLIENTE})
     @Operation(operationId = "gerarQrCodePedidoPagamento",
             summary = "Gera o QR Code do pedido em PNG",
             description = "Gera a imagem PNG a partir do payload `qrData` do pedido. O QR só existe depois "
@@ -147,7 +161,7 @@ public class PedidoPagamentoResource {
                             schema = @Schema(type = SchemaType.STRING, format = "binary"))),
             @APIResponse(responseCode = "404", description = "Pedido não encontrado"),
             @APIResponse(responseCode = "409", description = "QR Code ainda não disponível para o pedido"),
-            @APIResponse(responseCode = "422", description = "Tamanho fora do intervalo 100..1000")
+            @APIResponse(responseCode = "400", description = "Tamanho fora do intervalo 100..1000")
     })
     public Response qrCode(
             @Parameter(description = DESCRICAO_PEDIDO_UUID, required = true)
@@ -156,10 +170,10 @@ public class PedidoPagamentoResource {
             @QueryParam("size") Integer size) {
         int tamanho = size == null ? 320 : size;
         if (tamanho < TAMANHO_MINIMO_QR || tamanho > TAMANHO_MAXIMO_QR) {
-            throw new DomainException(422, "tamanho do QR Code deve estar entre "
+            throw new DomainException(400, "tamanho do QR Code deve estar entre "
                     + TAMANHO_MINIMO_QR + " e " + TAMANHO_MAXIMO_QR);
         }
-        PedidoPagamento pedido = pedidoPagamentoService.buscar(pedidoUuid);
+        PedidoPagamento pedido = buscarDoCliente(pedidoUuid);
         if (pedido.getQrData() == null) {
             throw new DomainException(409, "QR Code ainda não está disponível para o pedido " + pedidoUuid);
         }
@@ -171,6 +185,7 @@ public class PedidoPagamentoResource {
 
     @POST
     @Path("/{pedidoUuid}/sincronizar")
+    @Perfis({Perfis.RECEPCIONISTA})
     @Operation(operationId = "sincronizarPedidoPagamento",
             summary = "Sincroniza o status do pedido com o Mercado Pago",
             description = "Consulta o Mercado Pago usando o `mercadoPagoOrderId` e atualiza o status local "
@@ -190,6 +205,7 @@ public class PedidoPagamentoResource {
 
     @POST
     @Path("/{pedidoUuid}/tentar-novamente")
+    @Perfis({Perfis.RECEPCIONISTA, Perfis.CLIENTE})
     @Operation(operationId = "tentarNovamentePedidoPagamento",
             summary = "Reprocessa a criação do pedido no Mercado Pago",
             description = "Tenta novamente criar a order no Mercado Pago quando o pedido local está em "
@@ -204,11 +220,13 @@ public class PedidoPagamentoResource {
     public PedidoPagamentoResponse tentarNovamente(
             @Parameter(description = DESCRICAO_PEDIDO_UUID, required = true)
             @PathParam("pedidoUuid") UUID pedidoUuid) {
+        buscarDoCliente(pedidoUuid);
         return PedidoPagamentoResponse.from(pedidoPagamentoService.tentarNovamente(pedidoUuid));
     }
 
     @POST
     @Path("/{pedidoUuid}/cancelar")
+    @Perfis({Perfis.RECEPCIONISTA})
     @Operation(operationId = "cancelarPedidoPagamento",
             summary = "Cancela o pedido de pagamento",
             description = "Cancela a order no Mercado Pago quando existe `mercadoPagoOrderId` e marca o "
@@ -227,6 +245,7 @@ public class PedidoPagamentoResource {
 
     @POST
     @Path("/{pedidoUuid}/simular-pagamento")
+    @Perfis({Perfis.ADMINISTRADOR})
     @Operation(operationId = "simularPagamentoPedidoPagamento",
             summary = "Simula a confirmação do pagamento (fake/dev/test)",
             description = "Disponível apenas quando o gateway permite simulação (fake/dev/test). Marca o "
@@ -243,5 +262,12 @@ public class PedidoPagamentoResource {
             @Parameter(description = DESCRICAO_PEDIDO_UUID, required = true)
             @PathParam("pedidoUuid") UUID pedidoUuid) {
         return PedidoPagamentoResponse.from(pedidoPagamentoService.simularPagamento(pedidoUuid));
+    }
+
+    /** Busca o pedido e, para token de cliente, exige que o orçamento dele seja do cliente (SECURITY.md §2.2). */
+    private PedidoPagamento buscarDoCliente(UUID pedidoUuid) {
+        PedidoPagamento pedido = pedidoPagamentoService.buscar(pedidoUuid);
+        acessoCliente.exigirDonoDoOrcamento(pedido.getOrcamentoUuid());
+        return pedido;
     }
 }

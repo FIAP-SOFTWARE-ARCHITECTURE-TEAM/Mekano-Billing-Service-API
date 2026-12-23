@@ -1,6 +1,7 @@
 package com.fiap.mekano.billing.domain.event;
 
 import com.fiap.mekano.billing.domain.exception.DomainException;
+import com.fiap.mekano.billing.domain.exception.ValidacaoException;
 
 import java.util.UUID;
 
@@ -12,7 +13,7 @@ public record PedidoPagamentoCriadoEvent(UUID pedidoPagamentoUuid) {
 
     public PedidoPagamentoCriadoEvent {
         if (pedidoPagamentoUuid == null) {
-            throw new DomainException("uuid do pedido de pagamento é obrigatório");
+            throw new ValidacaoException("uuid do pedido de pagamento é obrigatório");
         }
     }
 }

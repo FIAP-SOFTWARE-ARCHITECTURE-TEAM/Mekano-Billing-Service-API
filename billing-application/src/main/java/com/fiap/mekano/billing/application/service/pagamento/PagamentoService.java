@@ -6,9 +6,10 @@ import com.fiap.mekano.billing.domain.model.Orcamento;
 import com.fiap.mekano.billing.domain.model.Pagamento;
 import com.fiap.mekano.billing.domain.model.StatusOrcamento;
 import com.fiap.mekano.billing.domain.model.StatusPagamento;
+import com.fiap.mekano.billing.domain.model.StatusPedidoPagamento;
 import com.fiap.mekano.billing.domain.port.out.OrcamentoRepositoryPort;
-import com.fiap.mekano.billing.domain.port.out.PagamentoConfirmadoOutboxPort;
 import com.fiap.mekano.billing.domain.port.out.PagamentoRepositoryPort;
+import com.fiap.mekano.billing.domain.port.out.PedidoPagamentoRepositoryPort;
 import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -21,15 +22,18 @@ public class PagamentoService {
 
     private final OrcamentoRepositoryPort orcamentoRepository;
     private final PagamentoRepositoryPort pagamentoRepository;
-    private final PagamentoConfirmadoOutboxPort outboxPort;
+    private final PedidoPagamentoRepositoryPort pedidoRepository;
+    private final PagamentoEfeitos efeitos;
 
     @Inject
     public PagamentoService(OrcamentoRepositoryPort orcamentoRepository,
                             PagamentoRepositoryPort pagamentoRepository,
-                            PagamentoConfirmadoOutboxPort outboxPort) {
+                            PedidoPagamentoRepositoryPort pedidoRepository,
+                            PagamentoEfeitos efeitos) {
         this.orcamentoRepository = orcamentoRepository;
         this.pagamentoRepository = pagamentoRepository;
-        this.outboxPort = outboxPort;
+        this.pedidoRepository = pedidoRepository;
+        this.efeitos = efeitos;
     }
 
     @Transactional
@@ -51,6 +55,7 @@ public class PagamentoService {
             Log.infof("Início de pagamento em replay (idempotente): orcamentoUuid=%s", orcamentoUuid);
             return existente.get();
         }
+        exigirSemPedidoPago(orcamentoUuid);
 
         Pagamento pagamento;
         try {
@@ -89,10 +94,16 @@ public class PagamentoService {
                     pagamentoUuid, pagamento.getStatus());
             throw new DomainException(409, "estado do pagamento não permite confirmação");
         }
+        // RN-023: com o pedido do Mercado Pago já pago, esta confirmação seria o pagamento excedente (ERR-058).
+        if (temPedidoPago(pagamento.getOrcamentoUuid())) {
+            Log.warnf("Confirmação manual duplicada recusada: pagamentoUuid=%s", pagamentoUuid);
+            throw new DomainException(409, "já existe pagamento válido para este orçamento");
+        }
 
         PagamentoConfirmadoEvent evento = pagamento.confirmar(referenciaNormalizada);
         Pagamento salvo = pagamentoRepository.save(pagamento);
-        outboxPort.registrar(evento);
+        efeitos.confirmado(salvo.getOrcamentoUuid(), null, salvo.getUuid(), salvo.getValor(),
+                evento.confirmadoEm());
         Log.infof("Pagamento confirmado: pagamentoUuid=%s", salvo.getUuid());
         return salvo;
     }
@@ -109,10 +120,22 @@ public class PagamentoService {
                 });
     }
 
+    private void exigirSemPedidoPago(UUID orcamentoUuid) {
+        if (temPedidoPago(orcamentoUuid)) {
+            throw new DomainException(409, "já existe pagamento válido para este orçamento");
+        }
+    }
+
+    private boolean temPedidoPago(UUID orcamentoUuid) {
+        return pedidoRepository.findByOrcamentoUuid(orcamentoUuid)
+                .map(pedido -> pedido.getStatus() == StatusPedidoPagamento.PAGO)
+                .orElse(false);
+    }
+
     private String normalizarReferencia(UUID pagamentoUuid, String referencia) {
         if (referencia == null || referencia.isBlank()) {
             Log.warnf("Confirmação rejeitada: pagamentoUuid=%s, motivo=referencia_ausente", pagamentoUuid);
-            throw new DomainException(422, "referência externa do pagamento é obrigatória");
+            throw new DomainException(400, "referência externa do pagamento é obrigatória");
         }
         return referencia.strip();
     }

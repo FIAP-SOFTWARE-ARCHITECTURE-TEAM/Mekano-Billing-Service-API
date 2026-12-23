@@ -12,7 +12,7 @@ docker compose ps
 curl.exe -fsS http://localhost:8083/q/health/ready
 ```
 
-O Compose inicia somente `billing-api` e `billing-db`, em rede privada e volume `billing_db_data` próprios. A API aguarda o healthcheck do PostgreSQL; Flyway aplica V1–V5 no startup. Rotas de negócio ficam sob `http://localhost:8083/api/v4`; OpenAPI/Swagger em `/q/openapi` e `/q/swagger-ui`.
+O Compose inicia somente `billing-api` e `billing-db`, em rede privada e volume `billing_db_data` próprios. A API aguarda o healthcheck do PostgreSQL; Flyway aplica V1–V10 no startup. Rotas de negócio ficam sob `http://localhost:8083/api/v4`; OpenAPI/Swagger em `/q/openapi` e `/q/swagger-ui`.
 
 ## Mercado Pago local
 
@@ -42,7 +42,23 @@ Para build/teste sem Compose, execute `.\mvnw.cmd -B -ntp verify` no Windows ou 
 
 ## Acesso à API neste estágio
 
-Todos os endpoints estão públicos neste estágio: não há serviço de identidade nem enforcement de autenticação/autorização. Como referência legada, GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID; criação de orçamento no Billing não tinha equivalente. A confirmação de pagamento usava `admin`/`financeiro` (`OrdemDeServicoResource.confirmarPagamento`; AGENTS.md registra a mesma política para `PagamentoResource`). Essas políticas são apenas contexto histórico e não são aplicadas pelo runtime.
+Os endpoints validam o JWT EdDSA (RN-046, `specs/SECURITY.md` §2): assinatura com a chave pública Ed25519 em `JWT_PUBLIC_KEY` (PEM ou Base64), `iss`/`aud` iguais a `mekano-api` (`JWT_ISSUER`/`JWT_AUDIENCE`), `exp` com tolerância `JWT_CLOCK_SKEW` e perfis por rota. O webhook do Mercado Pago é público e protegido pela assinatura `x-signature`. Localmente, `node scripts/gerar-jwt-teste.mjs` gera um par de teste.
+
+## Variáveis de ambiente das integrações
+
+Nenhum segredo vai para o repositório; em produção os segredos ficam no Secret do Kubernetes e o restante no ConfigMap (`k8s/base/configmap.yaml`). A lista completa, com valores locais, está em `.env.example`.
+
+| Grupo | Variáveis |
+|---|---|
+| Mensageria | `BILLING_MESSAGING_PUBLISHER` (`log`/`sqs`), `BILLING_CONSUMER_ENABLED`, `OS_INBOUND_QUEUE_URL`, `BILLING_OS_EVENTS_QUEUE_URL`, `BILLING_OS_EVENTS_DLQ_URL`, `AWS_REGION` |
+| Login de serviço (substitui o antigo `BILLING_SERVICE_TOKEN`) | `AUTH_API_URL`, `BILLING_SERVICE_ID`, `BILLING_SERVICE_SECRET`, `BILLING_SERVICE_TOKEN_MARGEM`; o Billing chama `POST /auth/token/servico` e guarda o token em cache até o `exp` |
+| Serviços chamados | `REGISTRY_GATEWAY`, `REGISTRY_API_URL`, `OS_GATEWAY`, `OS_API_URL` (`fake` localmente, `rest` em produção) |
+| JWT dos endpoints | `JWT_PUBLIC_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_CLOCK_SKEW` |
+| WhatsApp (Evolution) | `EVOLUTION_GATEWAY`, `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `BILLING_NUMERO_RECEPCAO`, `BILLING_AVISO_INTERVALOS` |
+| Mercado Pago | `MERCADO_PAGO_*`, incluindo `MERCADO_PAGO_WEBHOOK_TOLERANCIA` (janela do `ts` da assinatura, padrão 5m) |
+| Jobs | `BILLING_JOB_EXPIRACAO_INTERVALO`, `BILLING_JOB_OUTBOX_INTERVALO`, `BILLING_JOB_AVISOS_INTERVALO` |
+
+O relay do outbox publica por OS na ordem (`MessageGroupId = osUuid`): ao primeiro erro de uma OS, os eventos seguintes dela esperam o próximo ciclo; cada evento tem backoff exponencial (10 s até 10 min) e, após 10 tentativas, vira `FAILED` com alerta. Os timestamps dos eventos (`occurredAt`, `expiraEm`, `pagoEm`) saem em UTC truncados a segundos (`YYYY-MM-DDTHH:mm:ssZ`).
 
 ## Reset local
 

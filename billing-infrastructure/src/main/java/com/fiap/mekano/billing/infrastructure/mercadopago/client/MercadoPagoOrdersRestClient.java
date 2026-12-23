@@ -35,4 +35,12 @@ public interface MercadoPagoOrdersRestClient {
     MercadoPagoOrderResponse cancelar(
             @HeaderParam("Authorization") String authorization,
             @PathParam("id") String id);
+
+    /** Estorno total: corpo vazio (Orders API, refund-order). */
+    @POST
+    @Path("/{id}/refund")
+    MercadoPagoOrderResponse estornar(
+            @HeaderParam("Authorization") String authorization,
+            @HeaderParam("X-Idempotency-Key") String idempotencyKey,
+            @PathParam("id") String id);
 }

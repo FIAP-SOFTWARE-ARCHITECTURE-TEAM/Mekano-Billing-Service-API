@@ -38,7 +38,7 @@ Informe **`orcamentoUuid` OU `ordemServicoUuid`** (ao menos um). O `POST` aceita
 | `{ "ordemServicoUuid": "..." }` | O Billing busca os orçamentos da OS e exige **exatamente um** `APROVADO` (`0 → 404`, `>1 → 409`). |
 | Ambos | Valida que o orçamento pertence à OS informada (`409` se divergir). |
 
-Sem nenhum dos dois → `422`.
+Sem nenhum dos dois → `400`. Orçamento sem OS vinculada → `409`.
 
 A chamada é idempotente por orçamento: se já existir pedido, retorna `200` com o pedido existente em
 vez de criar outro.
@@ -210,13 +210,18 @@ reconhecidos com `200` para evitar reentregas infinitas.
 
 ### Assinatura
 
-Se `MERCADO_PAGO_WEBHOOK_SECRET` estiver definido, o Billing valida o cabeçalho `x-signature`
-(`ts` + `v1`, HMAC-SHA256 do manifesto `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`).
-Quando o segredo está definido mas o cabeçalho não é enviado, a validação é ignorada com log de
-aviso, porque notificações de QR podem não incluir assinatura. A assinatura inválida retorna `401`.
+A assinatura é obrigatória (RN-027). O Billing confere o cabeçalho `x-signature` (`ts` + `v1`, HMAC-SHA256 do
+manifesto `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`) com `MERCADO_PAGO_WEBHOOK_SECRET`. Antes de
+interpretar o corpo, o Billing já exige o segredo configurado, o cabeçalho presente e o `ts` dentro da janela;
+sem isso, ou com assinatura inválida, a resposta é `401` (nunca `400` por corpo inválido sem assinatura).
 
-Sem `quarkus.hibernate-orm`/observabilidade específicos, o endpoint de webhook é público como os
-demais neste estágio.
+### Estorno informado pelo gateway
+
+Quando a consulta devolve `refunded` e o pedido está `PAGO`, o Billing marca `ESTORNADO` e emite
+`PagamentoEstornado` uma única vez (RN-004). Reenvios do mesmo webhook são idempotentes. Se o pedido não estava
+pago, o aviso é ignorado com log; webhook e sincronização nunca respondem `422` por isso.
+
+O endpoint de webhook é o único público (`@Publico`); os demais exigem JWT.
 
 ## 7. QR Code PNG
 
@@ -226,7 +231,7 @@ estar entre 100 e 1000.
 
 - `404` se o pedido não existir.
 - `409` se o QR ainda não estiver disponível (pedido `PENDENTE`/`FALHA`).
-- `422` se `size` estiver fora do intervalo.
+- `400` se `size` estiver fora do intervalo.
 
 ## 8. Outbox e integração futura
 
