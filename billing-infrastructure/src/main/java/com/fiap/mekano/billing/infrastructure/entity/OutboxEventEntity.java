@@ -24,12 +24,16 @@ public class OutboxEventEntity {
     @Column(nullable = false, unique = true)
     public UUID uuid;
 
+    @Column(name = "event_id", nullable = false, unique = true)
+    public UUID eventId;
+
     @Column(name = "event_type", nullable = false, length = 120)
     public String eventType;
 
     @Column(name = "aggregate_uuid", nullable = false)
     public UUID aggregateUuid;
 
+    /** Envelope completo do evento (eventId, eventType, version, osUuid, occurredAt e campos do tipo). */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     public JsonNode payload;
@@ -39,4 +43,24 @@ public class OutboxEventEntity {
 
     @Column(nullable = false, length = 20)
     public String status;
+
+    @Column(nullable = false)
+    public int attempts;
+
+    @Column(name = "last_error", length = 500)
+    public String lastError;
+
+    /** Backoff do relay: só republica a partir deste instante (UTC); null = elegível de imediato. */
+    @Column(name = "next_attempt_at")
+    public LocalDateTime nextAttemptAt;
+
+    @Column(name = "published_at")
+    public LocalDateTime publishedAt;
+
+    /** Contexto W3C e correlacao de quem gravou o evento, para o relay propagar (RN-056). */
+    @Column(name = "trace_parent", length = 55)
+    public String traceParent;
+
+    @Column(name = "correlation_id", length = 100)
+    public String correlationId;
 }

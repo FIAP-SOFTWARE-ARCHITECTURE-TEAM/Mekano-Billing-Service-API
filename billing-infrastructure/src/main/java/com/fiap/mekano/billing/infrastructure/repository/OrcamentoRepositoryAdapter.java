@@ -10,12 +10,16 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @ApplicationScoped
 public class OrcamentoRepositoryAdapter implements OrcamentoRepositoryPort {
+
+    /** {@code LockOptions.SKIP_LOCKED}: o job ignora linhas já bloqueadas por outra instância. */
+    private static final int SKIP_LOCKED = -2;
 
     private final EntityManager entityManager;
     private final OrcamentoEntityMapper mapper;
@@ -42,7 +46,8 @@ public class OrcamentoRepositoryAdapter implements OrcamentoRepositoryPort {
                 entityManager.persist(item);
             }
         } else {
-            entity.status = orcamento.getStatus().name();
+            mapper.atualizarEntity(entity, orcamento);
+            entityManager.flush();
         }
         return mapper.toDomain(entity, listarItens(entity.id));
     }
@@ -74,7 +79,35 @@ public class OrcamentoRepositoryAdapter implements OrcamentoRepositoryPort {
                         "select o from OrcamentoEntity o where o.ordemServicoUuid = :ordemServicoUuid "
                                 + "order by o.criadoEm desc", OrcamentoEntity.class)
                 .setParameter("ordemServicoUuid", ordemServicoUuid)
+                .getResultList()
+                .stream()
+                .map(entity -> mapper.toDomain(entity, listarItens(entity.id)))
+                .toList();
+    }
+
+    @Override
+    public Optional<Orcamento> findVigenteInicialPorOrdemServico(UUID ordemServicoUuid) {
+        return entityManager.createQuery(
+                        "select o from OrcamentoEntity o where o.ordemServicoUuid = :ordemServicoUuid "
+                                + "and o.tipo = 'INICIAL' and o.status in ('PENDENTE', 'APROVADO')",
+                        OrcamentoEntity.class)
+                .setParameter("ordemServicoUuid", ordemServicoUuid)
                 .getResultStream()
+                .findFirst()
+                .map(entity -> mapper.toDomain(entity, listarItens(entity.id)));
+    }
+
+    @Override
+    public List<Orcamento> findPendentesVencidosForUpdate(LocalDateTime agora, int limite) {
+        return entityManager.createQuery(
+                        "select o from OrcamentoEntity o where o.status = 'PENDENTE' and o.expiraEm is not null "
+                                + "and o.expiraEm <= :agora order by o.expiraEm", OrcamentoEntity.class)
+                .setParameter("agora", agora)
+                .setMaxResults(limite)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .setHint("jakarta.persistence.lock.timeout", SKIP_LOCKED)
+                .getResultList()
+                .stream()
                 .map(entity -> mapper.toDomain(entity, listarItens(entity.id)))
                 .toList();
     }

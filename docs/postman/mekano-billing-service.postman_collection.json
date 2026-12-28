@@ -2,10 +2,15 @@
   "info": {
     "_postman_id": "b1a7c3d2-4e5f-4a6b-8c9d-0e1f2a3b4c5d",
     "name": "Mekano Billing Service API (v4)",
-    "description": "Coleção de aceitação do Mekano Billing Service (`/api/v4`). Cobre orçamentos (criação, consulta, aprovação, reprovação), pagamentos (início, consulta, confirmação idempotente) e erros RFC 7807. Execute na ordem das pastas contra uma instância local (`docker compose up -d --build`) ou Quarkus dev.",
+    "description": "Coleção de aceitação do Mekano Billing Service (`/api/v4`). Cobre orçamentos (criação, consulta, aprovação, adendo, reprovação com motivo), pagamentos (início, consulta, confirmação idempotente) e erros RFC 7807. Execute na ordem das pastas contra uma instância local (`docker compose up -d --build`) ou Quarkus dev. Todas as rotas (exceto o webhook do Mercado Pago) exigem JWT: defina a variável `token` (por exemplo `--env-var token=...` no Newman; veja `scripts/gerar-jwt-teste.mjs`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
     {
       "key": "baseUrl",
       "value": "http://localhost:8083/api/v4",
@@ -23,6 +28,11 @@
     },
     {
       "key": "pagamentoUuid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adendoUuid",
       "value": "",
       "type": "string"
     }
@@ -158,6 +168,90 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Emitir adendo ao orçamento aprovado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', function () { pm.response.to.have.status(201); });",
+                  "var body = pm.response.json();",
+                  "pm.test('Adendo PENDENTE com prazo', function () {",
+                  "    pm.expect(body.status).to.eql('PENDENTE');",
+                  "    pm.expect(body.tipo).to.eql('ADENDO');",
+                  "});",
+                  "pm.collectionVariables.set('adendoUuid', body.uuid);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"descricao\": \"Troca de fluido de freio\",\n  \"itens\": [\n    { \"referenciaUuid\": \"7b0c1f3e-0000-4000-8000-000000000001\", \"tipo\": \"PECA\", \"descricao\": \"Fluido DOT 4\", \"quantidade\": 1, \"valorUnitario\": 45.00 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orcamentos/{{orcamentoUuid}}/adendos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orcamentos",
+                "{{orcamentoUuid}}",
+                "adendos"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Adendo para orçamento inexistente retorna 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found', function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"descricao\": \"Adendo\",\n  \"itens\": [\n    { \"referenciaUuid\": \"7b0c1f3e-0000-4000-8000-000000000001\", \"tipo\": \"SERVICO\", \"descricao\": \"Item\", \"quantidade\": 1, \"valorUnitario\": 10.00 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orcamentos/00000000-0000-0000-0000-000000000000/adendos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orcamentos",
+                "00000000-0000-0000-0000-000000000000",
+                "adendos"
+              ]
+            }
+          },
+          "response": []
         }
       ]
     },
@@ -207,7 +301,7 @@
           "response": []
         },
         {
-          "name": "Reprovar orçamento",
+          "name": "Reprovar orçamento com motivo",
           "event": [
             {
               "listen": "test",
@@ -222,6 +316,46 @@
                   "pm.test('Status REPROVADO', function () {",
                   "    pm.expect(body.status).to.eql('REPROVADO');",
                   "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orcamentos/{{orcamentoReprovarUuid}}/reprovar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orcamentos",
+                "{{orcamentoReprovarUuid}}",
+                "reprovar"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"Valor acima do esperado\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reprovar novamente é idempotente (sem corpo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Continua REPROVADO', function () { pm.expect(pm.response.json().status).to.eql('REPROVADO'); });"
                 ]
               }
             }
@@ -606,5 +740,15 @@
         }
       ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  }
 }

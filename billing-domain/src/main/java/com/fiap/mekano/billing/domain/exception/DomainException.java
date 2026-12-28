@@ -1,12 +1,13 @@
 package com.fiap.mekano.billing.domain.exception;
 
+/**
+ * Erro de domínio com status HTTP 4xx explícito. Não existe status padrão: entrada inválida usa
+ * {@link ValidacaoException} (400) e conflito de estado usa {@link EstadoInvalidoException} (409).
+ * O Billing não devolve 422 (ADR-004; ERROR_CATALOG §2 reserva o 422 ao ERR-020 da OS).
+ */
 public class DomainException extends RuntimeException {
 
     private final int status;
-
-    public DomainException(String message) {
-        this(422, message);
-    }
 
     public DomainException(int status, String message) {
         super(message);

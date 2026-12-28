@@ -17,6 +17,7 @@
         <module>billing-application</module>
         <module>billing-infrastructure</module>
         <module>billing-rest</module>
+        <module>billing-coverage</module>
     </modules>
 
     <properties>
@@ -36,6 +37,8 @@
         <jandex.version>3.5.3</jandex.version>
         <surefire-plugin.version>3.5.4</surefire-plugin.version>
         <zxing.version>3.5.3</zxing.version>
+        <jacoco.version>0.8.13</jacoco.version>
+        <quarkus-cucumber.version>1.3.0</quarkus-cucumber.version>
     </properties>
 
     <dependencyManagement>
@@ -43,6 +46,13 @@
             <dependency>
                 <groupId>${quarkus.platform.group-id}</groupId>
                 <artifactId>${quarkus.platform.artifact-id}</artifactId>
+                <version>${quarkus.platform.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>${quarkus.platform.group-id}</groupId>
+                <artifactId>quarkus-amazon-services-bom</artifactId>
                 <version>${quarkus.platform.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
@@ -121,6 +131,11 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>${surefire-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>${jacoco.version}</version>
                 </plugin>
             </plugins>
         </pluginManagement>

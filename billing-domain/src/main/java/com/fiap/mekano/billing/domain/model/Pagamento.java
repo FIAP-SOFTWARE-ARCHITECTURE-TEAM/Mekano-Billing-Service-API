@@ -2,9 +2,12 @@ package com.fiap.mekano.billing.domain.model;
 
 import com.fiap.mekano.billing.domain.event.PagamentoConfirmadoEvent;
 import com.fiap.mekano.billing.domain.exception.DomainException;
+import com.fiap.mekano.billing.domain.exception.EstadoInvalidoException;
+import com.fiap.mekano.billing.domain.exception.ValidacaoException;
 import com.fiap.mekano.billing.domain.valueobject.Dinheiro;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 public final class Pagamento {
@@ -20,13 +23,13 @@ public final class Pagamento {
     private Pagamento(UUID uuid, UUID orcamentoUuid, Dinheiro valor, StatusPagamento status,
                       String referenciaExterna, LocalDateTime criadoEm, LocalDateTime confirmadoEm) {
         if (uuid == null || orcamentoUuid == null || valor == null || status == null || criadoEm == null) {
-            throw new DomainException("identificadores, valor, status e data de criação são obrigatórios");
+            throw new ValidacaoException("identificadores, valor, status e data de criação são obrigatórios");
         }
         this.uuid = uuid;
         this.orcamentoUuid = orcamentoUuid;
         this.valor = valor;
         if (valor.ehZero()) {
-            throw new DomainException("valor do pagamento deve ser maior que zero");
+            throw new ValidacaoException("valor do pagamento deve ser maior que zero");
         }
         this.status = status;
         this.referenciaExterna = normalizarReferenciaOpcional(referenciaExterna);
@@ -42,7 +45,7 @@ public final class Pagamento {
                 valor,
                 StatusPagamento.AGUARDANDO_PAGAMENTO,
                 null,
-                LocalDateTime.now(),
+                LocalDateTime.now(ZoneOffset.UTC),
                 null
         );
     }
@@ -56,7 +59,7 @@ public final class Pagamento {
     public PagamentoConfirmadoEvent confirmar(String referenciaExterna) {
         exigirAguardandoPagamento("confirmar");
         this.referenciaExterna = normalizarReferenciaObrigatoria(referenciaExterna);
-        this.confirmadoEm = LocalDateTime.now();
+        this.confirmadoEm = LocalDateTime.now(ZoneOffset.UTC);
         this.status = StatusPagamento.CONFIRMADO;
         return new PagamentoConfirmadoEvent(uuid, orcamentoUuid, null, this.referenciaExterna, valor, confirmadoEm);
     }
@@ -68,13 +71,13 @@ public final class Pagamento {
 
     private void exigirAguardandoPagamento(String operacao) {
         if (status != StatusPagamento.AGUARDANDO_PAGAMENTO) {
-            throw new DomainException("não é possível " + operacao + " pagamento com status " + status);
+            throw new EstadoInvalidoException("não é possível " + operacao + " pagamento com status " + status);
         }
     }
 
     private static String normalizarReferenciaObrigatoria(String referencia) {
         if (referencia == null || referencia.isBlank()) {
-            throw new DomainException("referência externa do pagamento é obrigatória");
+            throw new ValidacaoException("referência externa do pagamento é obrigatória");
         }
         return referencia.strip();
     }
@@ -86,10 +89,10 @@ public final class Pagamento {
     private void validarEstado() {
         if (status == StatusPagamento.CONFIRMADO) {
             if (referenciaExterna == null || confirmadoEm == null) {
-                throw new DomainException("pagamento confirmado exige referência externa e data de confirmação");
+                throw new ValidacaoException("pagamento confirmado exige referência externa e data de confirmação");
             }
         } else if (referenciaExterna != null || confirmadoEm != null) {
-            throw new DomainException("pagamento não confirmado não pode possuir dados de confirmação");
+            throw new ValidacaoException("pagamento não confirmado não pode possuir dados de confirmação");
         }
     }
 

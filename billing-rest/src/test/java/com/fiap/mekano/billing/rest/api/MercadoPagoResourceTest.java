@@ -22,6 +22,16 @@ import static org.hamcrest.Matchers.notNullValue;
 @QuarkusTest
 class MercadoPagoResourceTest {
 
+    @org.junit.jupiter.api.BeforeEach
+    void autenticar() {
+        com.fiap.mekano.billing.rest.api.support.TokensTeste.autenticarComoEquipeECliente();
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void limparAutenticacao() {
+        io.restassured.RestAssured.reset();
+    }
+
     private static final String ORCAMENTOS = "/api/v4/orcamentos";
     private static final String PEDIDOS = "/api/v4/mercado-pago/pedidos";
     private static final String WEBHOOKS = "/api/v4/mercado-pago/webhooks";
@@ -88,8 +98,8 @@ class MercadoPagoResourceTest {
                 .then().statusCode(200)
                 .body("status", equalTo("PAGO"));
 
-        assertThat(contarOutbox(UUID.fromString(pedidoUuid))).isEqualTo(1L);
-        assertThat(ordemServicoDoOutbox(UUID.fromString(pedidoUuid)))
+        assertThat(contarOutbox(UUID.fromString(orcamentoUuid))).isEqualTo(1L);
+        assertThat(ordemServicoDoOutbox(UUID.fromString(orcamentoUuid)))
                 .isEqualTo(ordemServicoUuid.toString());
     }
 
@@ -115,6 +125,7 @@ class MercadoPagoResourceTest {
                 """.formatted(orderId);
 
         given().contentType(ContentType.JSON).body(payload)
+                .header("x-request-id", "req-1").header("x-signature", assinar(orderId))
                 .when().post(WEBHOOKS)
                 .then().statusCode(200)
                 .body("status", equalTo("ok"));
@@ -123,15 +134,93 @@ class MercadoPagoResourceTest {
                 .body("status", equalTo("PAGO"));
 
         given().contentType(ContentType.JSON).body(payload)
+                .header("x-request-id", "req-1").header("x-signature", assinar(orderId))
                 .when().post(WEBHOOKS)
                 .then().statusCode(200);
 
-        assertThat(contarOutbox(UUID.fromString(pedidoUuid))).isEqualTo(1L);
+        assertThat(contarOutbox(UUID.fromString(orcamentoUuid))).isEqualTo(1L);
     }
 
     @Test
-    void webhookComCorpoInvalidoRetornaBadRequest() {
+    void webhookDeEstornoDePedidoPagoRegistraEstornoUmaVezEReenvioEhIdempotente() throws Exception {
+        UUID ordemServicoUuid = UUID.randomUUID();
+        String orcamentoUuid = criarOrcamentoAprovado(ordemServicoUuid);
+        String orderId = given().contentType(ContentType.JSON)
+                .body("""
+                        {"ordemServicoUuid":"%s","orcamentoUuid":"%s"}
+                        """.formatted(ordemServicoUuid, orcamentoUuid))
+                .when().post(PEDIDOS)
+                .then().statusCode(201)
+                .extract().path("mercadoPagoOrderId");
+        String pedidoUuid = given().when().get(PEDIDOS + "?ordemServicoUuid=" + ordemServicoUuid)
+                .then().statusCode(200).extract().path("[0].uuid");
+        gateway.marcarComoPago(orderId);
+        enviarWebhook(orderId).then().statusCode(200);
+        given().when().get(PEDIDOS + "/" + pedidoUuid).then().body("status", equalTo("PAGO"));
+
+        gateway.marcarComoEstornadoNoGateway(orderId);
+        enviarWebhook(orderId).then().statusCode(200).body("status", equalTo("ok"));
+        given().when().get(PEDIDOS + "/" + pedidoUuid).then().body("status", equalTo("ESTORNADO"));
+        assertThat(contarOutbox(UUID.fromString(orcamentoUuid), "PagamentoEstornado")).isEqualTo(1L);
+
+        enviarWebhook(orderId).then().statusCode(200);
+        assertThat(contarOutbox(UUID.fromString(orcamentoUuid), "PagamentoEstornado")).isEqualTo(1L);
+        assertThat(contarOutbox(UUID.fromString(orcamentoUuid))).isEqualTo(1L);
+    }
+
+    @Test
+    void webhookDeEstornoDePedidoNaoPagoEhIgnoradoSemErro() throws Exception {
+        UUID ordemServicoUuid = UUID.randomUUID();
+        String orcamentoUuid = criarOrcamentoAprovado(ordemServicoUuid);
+        String orderId = given().contentType(ContentType.JSON)
+                .body("""
+                        {"ordemServicoUuid":"%s","orcamentoUuid":"%s"}
+                        """.formatted(ordemServicoUuid, orcamentoUuid))
+                .when().post(PEDIDOS)
+                .then().statusCode(201)
+                .extract().path("mercadoPagoOrderId");
+        String pedidoUuid = given().when().get(PEDIDOS + "?ordemServicoUuid=" + ordemServicoUuid)
+                .then().statusCode(200).extract().path("[0].uuid");
+
+        gateway.marcarComoEstornadoNoGateway(orderId);
+        enviarWebhook(orderId).then().statusCode(200).body("status", equalTo("ok"));
+
+        given().when().get(PEDIDOS + "/" + pedidoUuid).then().body("status", equalTo("AGUARDANDO_PAGAMENTO"));
+        assertThat(contarOutbox(UUID.fromString(orcamentoUuid), "PagamentoEstornado")).isZero();
+    }
+
+    private io.restassured.response.Response enviarWebhook(String orderId) {
+        return given().contentType(ContentType.JSON)
+                .body("""
+                        {"type":"order","action":"order.refunded","data":{"id":"%s"}}
+                        """.formatted(orderId))
+                .header("x-request-id", "req-1").header("x-signature", assinar(orderId))
+                .when().post(WEBHOOKS);
+    }
+
+    private long contarOutbox(UUID aggregateUuid, String tipo) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select count(*) from outbox_events where event_type = ? and aggregate_uuid = ?")) {
+            statement.setString(1, tipo);
+            statement.setObject(2, aggregateUuid);
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                return result.getLong(1);
+            }
+        }
+    }
+
+    @Test
+    void webhookComCorpoInvalidoSoRetornaBadRequestComAssinaturaPresente() {
+        // sem assinatura o corpo nem é lido: 401 vem antes do 400
         given().contentType(ContentType.JSON).body("{invalido")
+                .when().post(WEBHOOKS)
+                .then().statusCode(401)
+                .contentType(containsString("application/problem+json"));
+
+        given().contentType(ContentType.JSON).body("{invalido")
+                .header("x-request-id", "req-1").header("x-signature", assinar("x"))
                 .when().post(WEBHOOKS)
                 .then().statusCode(400)
                 .contentType(containsString("application/problem+json"));
@@ -212,11 +301,34 @@ class MercadoPagoResourceTest {
     }
 
     @Test
+    void qrCodeIndisponivelRetorna409() {
+        String orcamentoUuid = criarOrcamentoAprovado(UUID.randomUUID());
+        String pedidoUuid;
+        gateway.falharCriacao(true);
+        try {
+            pedidoUuid = given().contentType(ContentType.JSON)
+                    .body("""
+                            {"orcamentoUuid":"%s"}
+                            """.formatted(orcamentoUuid))
+                    .when().post(PEDIDOS)
+                    .then().statusCode(201)
+                    .body("status", equalTo("FALHA"))
+                    .extract().path("uuid");
+        } finally {
+            gateway.falharCriacao(false);
+        }
+
+        given().when().get(PEDIDOS + "/" + pedidoUuid + "/qrcode.png")
+                .then().statusCode(409)
+                .contentType(containsString("application/problem+json"));
+    }
+
+    @Test
     void rejeitaPedidoSemOrcamentoNemOrdemServico() {
         given().contentType(ContentType.JSON)
                 .body("{}")
                 .when().post(PEDIDOS)
-                .then().statusCode(422)
+                .then().statusCode(400)
                 .contentType(containsString("application/problem+json"));
     }
 
@@ -272,7 +384,7 @@ class MercadoPagoResourceTest {
     private long contarOutbox(UUID aggregateUuid) throws Exception {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "select count(*) from outbox_events where aggregate_uuid = ?")) {
+                     "select count(*) from outbox_events where event_type = 'PagamentoConfirmado' and aggregate_uuid = ?")) {
             statement.setObject(1, aggregateUuid);
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
@@ -284,12 +396,125 @@ class MercadoPagoResourceTest {
     private String ordemServicoDoOutbox(UUID aggregateUuid) throws Exception {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "select payload ->> 'ordemServicoUuid' from outbox_events where aggregate_uuid = ?")) {
+                     "select payload ->> 'osUuid' from outbox_events where event_type = 'PagamentoConfirmado' and aggregate_uuid = ?")) {
             statement.setObject(1, aggregateUuid);
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
                 return result.getString(1);
             }
+        }
+    }
+
+    @Test
+    void webhookSemAssinaturaOuComAssinaturaIncorretaRetorna401() {
+        String payload = """
+                {"type":"order","action":"order.processed","data":{"id":"ORD-QUALQUER"}}
+                """;
+
+        given().contentType(ContentType.JSON).body(payload)
+                .when().post(WEBHOOKS)
+                .then().statusCode(401)
+                .contentType(containsString("application/problem+json"));
+        given().contentType(ContentType.JSON).body(payload)
+                .header("x-request-id", "req-1").header("x-signature", "ts=1,v1=00")
+                .when().post(WEBHOOKS)
+                .then().statusCode(401);
+    }
+
+    @Test
+    void webhookSemIdentificadorDoPedidoRetorna401EComTsAntigoRetorna401() {
+        given().contentType(ContentType.JSON).body("{\"type\":\"order\"}")
+                .header("x-request-id", "req-1").header("x-signature", assinar("x"))
+                .when().post(WEBHOOKS)
+                .then().statusCode(401);
+
+        String antigo = String.valueOf(System.currentTimeMillis() - 3_600_000L);
+        given().contentType(ContentType.JSON).body("{\"data\":{\"id\":\"ORD-1\"}}")
+                .header("x-request-id", "req-1").header("x-signature", assinarComTs("ORD-1", antigo))
+                .when().post(WEBHOOKS)
+                .then().statusCode(401);
+    }
+
+    @Test
+    void simularPagamentoRetorna403QuandoOGatewayNaoPermite() {
+        UUID ordemServicoUuid = UUID.randomUUID();
+        String orcamentoUuid = criarOrcamentoAprovado(ordemServicoUuid);
+        String pedidoUuid = given().contentType(ContentType.JSON)
+                .body("""
+                        {"orcamentoUuid":"%s"}
+                        """.formatted(orcamentoUuid))
+                .when().post(PEDIDOS)
+                .then().statusCode(201)
+                .extract().path("uuid");
+
+        gateway.permitirSimulacao(false);
+        try {
+            given().when().post(PEDIDOS + "/" + pedidoUuid + "/simular-pagamento")
+                    .then().statusCode(403);
+        } finally {
+            gateway.permitirSimulacao(true);
+        }
+    }
+
+    @Test
+    void pagamentoConfirmadoPublicaEntregaLiberadaVerdadeiraSoQuandoTudoEstaPago() throws Exception {
+        UUID ordemServicoUuid = UUID.randomUUID();
+        String orcamentoUuid = criarOrcamentoAprovado(ordemServicoUuid);
+        String adendoUuid = given().contentType(ContentType.JSON)
+                .body("""
+                        {"descricao":"Adendo","itens":[{"referenciaUuid":"7b0c1f3e-0000-4000-8000-000000000001","tipo":"PECA","descricao":"Disco","quantidade":1,"valorUnitario":90.00}]}
+                        """)
+                .when().post(ORCAMENTOS + "/" + orcamentoUuid + "/adendos")
+                .then().statusCode(201)
+                .body("tipo", equalTo("ADENDO"))
+                .body("orcamentoOrigemUuid", equalTo(orcamentoUuid))
+                .extract().path("uuid");
+        given().when().post(ORCAMENTOS + "/" + adendoUuid + "/aprovar").then().statusCode(200);
+
+        String pedidoOriginal = given().contentType(ContentType.JSON)
+                .body("""
+                        {"orcamentoUuid":"%s"}
+                        """.formatted(orcamentoUuid))
+                .when().post(PEDIDOS).then().statusCode(201).extract().path("uuid");
+        given().when().post(PEDIDOS + "/" + pedidoOriginal + "/simular-pagamento").then().statusCode(200);
+        assertThat(entregaLiberada(UUID.fromString(orcamentoUuid))).isEqualTo("false");
+
+        String pedidoAdendo = given().contentType(ContentType.JSON)
+                .body("""
+                        {"orcamentoUuid":"%s"}
+                        """.formatted(adendoUuid))
+                .when().post(PEDIDOS).then().statusCode(201).extract().path("uuid");
+        given().when().post(PEDIDOS + "/" + pedidoAdendo + "/simular-pagamento").then().statusCode(200);
+        assertThat(entregaLiberada(UUID.fromString(adendoUuid))).isEqualTo("true");
+    }
+
+    private String entregaLiberada(UUID orcamentoUuid) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select payload ->> 'entregaLiberada' from outbox_events "
+                             + "where event_type = 'PagamentoConfirmado' and aggregate_uuid = ?")) {
+            statement.setObject(1, orcamentoUuid);
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                return result.getString(1);
+            }
+        }
+    }
+
+    private String assinar(String orderId) {
+        return assinarComTs(orderId, String.valueOf(System.currentTimeMillis()));
+    }
+
+    private String assinarComTs(String orderId, String ts) {
+        try {
+            String manifesto = "id:" + orderId + ";request-id:req-1;ts:" + ts + ";";
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(
+                    "segredo-de-teste".getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+            return "ts=" + ts + ",v1=" + java.util.HexFormat.of().formatHex(
+                    mac.doFinal(manifesto.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
         }
     }
 }

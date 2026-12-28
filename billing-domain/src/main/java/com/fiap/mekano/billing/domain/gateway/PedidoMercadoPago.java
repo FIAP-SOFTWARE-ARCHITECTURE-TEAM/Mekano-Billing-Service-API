@@ -1,6 +1,7 @@
 package com.fiap.mekano.billing.domain.gateway;
 
 import com.fiap.mekano.billing.domain.exception.DomainException;
+import com.fiap.mekano.billing.domain.exception.ValidacaoException;
 
 public record PedidoMercadoPago(
         String orderId,
@@ -11,7 +12,7 @@ public record PedidoMercadoPago(
 
     public PedidoMercadoPago {
         if (orderId == null || orderId.isBlank()) {
-            throw new DomainException("identificador do pedido no Mercado Pago é obrigatório");
+            throw new ValidacaoException("identificador do pedido no Mercado Pago é obrigatório");
         }
         orderId = orderId.strip();
         status = status == null ? null : status.strip();

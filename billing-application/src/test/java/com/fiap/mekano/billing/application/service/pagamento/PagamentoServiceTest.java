@@ -8,7 +8,8 @@ import com.fiap.mekano.billing.domain.model.Pagamento;
 import com.fiap.mekano.billing.domain.model.StatusOrcamento;
 import com.fiap.mekano.billing.domain.model.StatusPagamento;
 import com.fiap.mekano.billing.domain.port.out.OrcamentoRepositoryPort;
-import com.fiap.mekano.billing.domain.port.out.PagamentoConfirmadoOutboxPort;
+import com.fiap.mekano.billing.application.service.pagamento.PagamentoEfeitos;
+import com.fiap.mekano.billing.domain.port.out.PedidoPagamentoRepositoryPort;
 import com.fiap.mekano.billing.domain.port.out.PagamentoRepositoryPort;
 import com.fiap.mekano.billing.domain.valueobject.Dinheiro;
 import com.fiap.mekano.billing.domain.valueobject.Quantidade;
@@ -43,13 +44,16 @@ class PagamentoServiceTest {
     PagamentoRepositoryPort pagamentoRepository;
 
     @Mock
-    PagamentoConfirmadoOutboxPort outboxPort;
+    PagamentoEfeitos outboxPort;
+
+    @Mock
+    PedidoPagamentoRepositoryPort pedidoRepository;
 
     PagamentoService service;
 
     @BeforeEach
     void setUp() {
-        service = new PagamentoService(orcamentoRepository, pagamentoRepository, outboxPort);
+        service = new PagamentoService(orcamentoRepository, pagamentoRepository, pedidoRepository, outboxPort);
     }
 
     @Test
@@ -202,7 +206,7 @@ class PagamentoServiceTest {
         RuntimeException falhaOutbox = new RuntimeException("outbox indisponível");
         when(pagamentoRepository.findByUuidForUpdate(pagamento.getUuid())).thenReturn(Optional.of(pagamento));
         when(pagamentoRepository.save(pagamento)).thenAnswer(invocation -> invocation.getArgument(0));
-        org.mockito.Mockito.doThrow(falhaOutbox).when(outboxPort).registrar(any(PagamentoConfirmadoEvent.class));
+        org.mockito.Mockito.doThrow(falhaOutbox).when(outboxPort).confirmado(any(), any(), any(), any(), any());
 
         RuntimeException exception = assertThrows(
                 RuntimeException.class,
@@ -213,7 +217,7 @@ class PagamentoServiceTest {
         assertEquals(StatusPagamento.CONFIRMADO, pagamento.getStatus());
         verify(pagamentoRepository).findByUuidForUpdate(pagamento.getUuid());
         verify(pagamentoRepository).save(pagamento);
-        verify(outboxPort).registrar(any(PagamentoConfirmadoEvent.class));
+        verify(outboxPort).confirmado(any(), any(), any(), any(), any());
         verifyNoMoreInteractions(pagamentoRepository, outboxPort, orcamentoRepository);
     }
 
@@ -229,7 +233,7 @@ class PagamentoServiceTest {
         assertEquals("manual-ref-2", confirmado.getReferenciaExterna());
         verify(pagamentoRepository).findByUuidForUpdate(pagamento.getUuid());
         verify(pagamentoRepository).save(pagamento);
-        verify(outboxPort).registrar(any(PagamentoConfirmadoEvent.class));
+        verify(outboxPort).confirmado(any(), any(), any(), any(), any());
         verifyNoMoreInteractions(pagamentoRepository, outboxPort, orcamentoRepository);
     }
 

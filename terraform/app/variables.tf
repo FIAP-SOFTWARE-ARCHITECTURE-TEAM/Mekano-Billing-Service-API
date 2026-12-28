@@ -71,5 +71,5 @@ variable "os_inbound_sqs_queue_name" {
 variable "sns_filter_event_types" {
   description = "Tipos de evento filtrados na assinatura do tópico SNS os-events.fifo."
   type        = list(string)
-  default     = ["DiagnosticoFinalizado"]
+  default     = ["DiagnosticoFinalizado", "OSFinalizada", "OSCancelada", "RefazerOrcamentoSolicitado"]
 }

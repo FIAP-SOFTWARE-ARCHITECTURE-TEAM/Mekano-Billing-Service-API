@@ -42,6 +42,16 @@ import static org.hamcrest.Matchers.notNullValue;
 @QuarkusTest
 class BillingResourceTest {
 
+    @org.junit.jupiter.api.BeforeEach
+    void autenticar() {
+        com.fiap.mekano.billing.rest.api.support.TokensTeste.autenticarComoEquipeECliente();
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void limparAutenticacao() {
+        io.restassured.RestAssured.reset();
+    }
+
     private static final String ORCAMENTOS = "/api/v4/orcamentos";
     private static final String PAGAMENTOS = "/api/v4/pagamentos";
 
@@ -108,9 +118,9 @@ class BillingResourceTest {
                         ]}
                         """)
                 .when().post(ORCAMENTOS)
-                .then().statusCode(422)
+                .then().statusCode(400)
                 .contentType(containsString("application/problem+json"))
-                .body("status", equalTo(422));
+                .body("status", equalTo(400));
 
         given().contentType(ContentType.JSON)
                 .body("""
@@ -120,9 +130,9 @@ class BillingResourceTest {
                         ]}
                         """)
                 .when().post(ORCAMENTOS)
-                .then().statusCode(422)
+                .then().statusCode(400)
                 .contentType(containsString("application/problem+json"))
-                .body("status", equalTo(422));
+                .body("status", equalTo(400));
     }
 
     @Test
@@ -141,14 +151,14 @@ class BillingResourceTest {
         }
 
         given().when().post(ORCAMENTOS + "/" + uuid + "/aprovar")
-                .then().statusCode(422)
+                .then().statusCode(409)
                 .contentType(containsString("application/problem+json"))
-                .body("status", equalTo(422));
+                .body("status", equalTo(409));
     }
 
     @Test
     void fluxoCompletoDePagamentoFuncionaSemCredenciaisERegistraOutbox() throws Exception {
-        String orcamentoUuid = criarOrcamento(null);
+        String orcamentoUuid = criarOrcamento(UUID.randomUUID());
         given().when().post(ORCAMENTOS + "/" + orcamentoUuid + "/aprovar")
                 .then().statusCode(200);
 
@@ -187,8 +197,8 @@ class BillingResourceTest {
 
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "select count(*) from outbox_events where aggregate_uuid = ?")) {
-            statement.setObject(1, UUID.fromString(pagamentoUuid));
+                     "select count(*) from outbox_events where event_type = 'PagamentoConfirmado' and aggregate_uuid = ?")) {
+            statement.setObject(1, UUID.fromString(orcamentoUuid));
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
                 org.junit.jupiter.api.Assertions.assertEquals(1L, result.getLong(1));
@@ -209,7 +219,7 @@ class BillingResourceTest {
 
     @Test
     void iniciarPagamentoParaOrcamentoPendenteRetorna409() {
-        String orcamentoUuid = criarOrcamento(null);
+        String orcamentoUuid = criarOrcamento(UUID.randomUUID());
         given().contentType(ContentType.JSON)
                 .body("""
                         {"orcamentoUuid":"%s"}
@@ -224,7 +234,7 @@ class BillingResourceTest {
     void rollbackDaTransacaoDesfazConfirmacaoEEventoOutbox() throws Exception {
         var orcamento = orcamentoService.criar(new CreateOrcamentoCommand(
                 "Teste transacional", List.of(new ItemOrcamento(
-                "Serviço", new Quantidade(1), new Dinheiro(new BigDecimal("80.00")))), null));
+                "Serviço", new Quantidade(1), new Dinheiro(new BigDecimal("80.00")))), UUID.randomUUID()));
         orcamentoService.aprovar(orcamento.getUuid());
         Pagamento pagamento = pagamentoService.iniciar(orcamento.getUuid());
 
@@ -237,8 +247,8 @@ class BillingResourceTest {
                 .isEqualTo(StatusPagamento.AGUARDANDO_PAGAMENTO);
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "select count(*) from outbox_events where aggregate_uuid = ?")) {
-            statement.setObject(1, pagamento.getUuid());
+                     "select count(*) from outbox_events where event_type = 'PagamentoConfirmado' and aggregate_uuid = ?")) {
+            statement.setObject(1, orcamento.getUuid());
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
                 assertThat(result.getLong(1)).isZero();
@@ -250,7 +260,7 @@ class BillingResourceTest {
     void locksTransacionaisSerializamInicioEConfirmacaoConcorrentes() throws Exception {
         var orcamento = orcamentoService.criar(new CreateOrcamentoCommand(
                 "Pagamento concorrente", List.of(new ItemOrcamento(
-                "Serviço", new Quantidade(1), new Dinheiro(new BigDecimal("80.00")))), null));
+                "Serviço", new Quantidade(1), new Dinheiro(new BigDecimal("80.00")))), UUID.randomUUID()));
         orcamentoService.aprovar(orcamento.getUuid());
 
         List<Pagamento> iniciados = executarConcorrentemente(
@@ -266,8 +276,8 @@ class BillingResourceTest {
 
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "select count(*) from outbox_events where aggregate_uuid = ?")) {
-            statement.setObject(1, pagamentoUuid);
+                     "select count(*) from outbox_events where event_type = 'PagamentoConfirmado' and aggregate_uuid = ?")) {
+            statement.setObject(1, orcamento.getUuid());
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
                 assertThat(result.getLong(1)).isEqualTo(1L);
@@ -318,5 +328,135 @@ class BillingResourceTest {
                 .header("Location", containsString(ORCAMENTOS))
                 .body("uuid", notNullValue())
                 .extract().path("uuid");
+    }
+
+    @Test
+    void orcamentoDaOsGanhaPrazoDe72HorasEUmSegundoVigenteRetorna409() {
+        UUID os = UUID.randomUUID();
+        criarOrcamento(os);
+
+        given().contentType(ContentType.JSON)
+                .body("""
+                        {"descricao":"Outro","ordemServicoUuid":"%s",
+                         "itens":[{"descricao":"X","quantidade":1,"valorUnitario":10.00}]}
+                        """.formatted(os))
+                .when().post(ORCAMENTOS)
+                .then().statusCode(409)
+                .contentType(containsString("application/problem+json"));
+    }
+
+    @Test
+    void valorUnitarioZeroOuNegativoRetorna400() {
+        for (String valor : new String[]{"0", "0.00", "-5.00"}) {
+            given().contentType(ContentType.JSON)
+                    .body("""
+                            {"descricao":"Valor inválido",
+                             "itens":[{"descricao":"X","quantidade":1,"valorUnitario":%s}]}
+                            """.formatted(valor))
+                    .when().post(ORCAMENTOS)
+                    .then().statusCode(400);
+        }
+    }
+
+    @Test
+    void reprovarAceitaMotivoOpcionalEResponde200ComReplayIdempotente() {
+        String comMotivo = criarOrcamento(UUID.randomUUID());
+        given().contentType(ContentType.JSON).body("{\"motivo\":\"Muito caro\"}")
+                .when().post(ORCAMENTOS + "/" + comMotivo + "/reprovar")
+                .then().statusCode(200)
+                .body("status", equalTo("REPROVADO"))
+                .body("motivoReprovacao", equalTo("Muito caro"));
+        given().when().post(ORCAMENTOS + "/" + comMotivo + "/reprovar")
+                .then().statusCode(200).body("status", equalTo("REPROVADO"));
+
+        String semMotivo = criarOrcamento(UUID.randomUUID());
+        given().when().post(ORCAMENTOS + "/" + semMotivo + "/reprovar")
+                .then().statusCode(200).body("status", equalTo("REPROVADO"));
+        given().when().post(ORCAMENTOS + "/" + semMotivo + "/aprovar")
+                .then().statusCode(409);
+    }
+
+    // Contrato Billing -> OS: a OS lê estes campos de cada item do adendo (ItemOs.paraAdendo).
+    @Test
+    void orcamentoGeradoDoAdendoPublicaReferenciaETipoPorItem() throws Exception {
+        UUID os = UUID.randomUUID();
+        String original = criarOrcamento(os);
+        given().when().post(ORCAMENTOS + "/" + original + "/aprovar").then().statusCode(200);
+        UUID peca = UUID.randomUUID();
+        UUID servico = UUID.randomUUID();
+
+        String adendo = given().contentType(ContentType.JSON)
+                .body("""
+                        {"descricao":"Adendo","itens":[
+                          {"referenciaUuid":"%s","tipo":"PECA","descricao":"Disco","quantidade":2,"valorUnitario":120.00},
+                          {"referenciaUuid":"%s","tipo":"SERVICO","descricao":"Troca","quantidade":1,"valorUnitario":80.00}]}
+                        """.formatted(peca, servico))
+                .when().post(ORCAMENTOS + "/" + original + "/adendos")
+                .then().statusCode(201)
+                .extract().path("uuid");
+
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "select payload::text from outbox_events "
+                             + "where event_type = 'OrcamentoGerado' and aggregate_uuid = ?")) {
+            statement.setObject(1, UUID.fromString(adendo));
+            try (ResultSet result = statement.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                var payload = io.restassured.path.json.JsonPath.from(result.getString(1));
+                assertThat(payload.getString("osUuid")).isEqualTo(os.toString());
+                assertThat(payload.getString("orcamentoUuid")).isEqualTo(adendo);
+                assertThat(payload.getString("tipo")).isEqualTo("ADENDO");
+                assertThat(payload.getList("itens.referenciaUuid", String.class))
+                        .containsExactly(peca.toString(), servico.toString());
+                assertThat(payload.getList("itens.tipo", String.class)).containsExactly("PECA", "SERVICO");
+                assertThat(payload.getList("itens.descricao", String.class)).containsExactly("Disco", "Troca");
+                assertThat(payload.getList("itens.quantidade", Integer.class)).containsExactly(2, 1);
+                assertThat(payload.getFloat("itens[0].valorUnitario")).isEqualTo(120.00f);
+            }
+        }
+    }
+
+    @Test
+    void adendoSemReferenciaOuTipoRetorna400() {
+        String original = criarOrcamento(UUID.randomUUID());
+        given().when().post(ORCAMENTOS + "/" + original + "/aprovar").then().statusCode(200);
+
+        for (String campos : List.of(
+                "\"tipo\":\"PECA\",",
+                "\"referenciaUuid\":\"7b0c1f3e-0000-4000-8000-000000000001\",",
+                "\"referenciaUuid\":\"7b0c1f3e-0000-4000-8000-000000000001\",\"tipo\":\"OUTRO\",")) {
+            given().contentType(ContentType.JSON)
+                    .body("{\"descricao\":\"Adendo\",\"itens\":[{" + campos
+                            + "\"descricao\":\"Disco\",\"quantidade\":1,\"valorUnitario\":10.00}]}")
+                    .when().post(ORCAMENTOS + "/" + original + "/adendos")
+                    .then().statusCode(400);
+        }
+    }
+
+    @Test
+    void adendoExigeOriginalAprovadoEEmiteSoItensNovos() {
+        String original = criarOrcamento(UUID.randomUUID());
+        String corpo = """
+                {"descricao":"Adendo","itens":[{"referenciaUuid":"7b0c1f3e-0000-4000-8000-000000000001","tipo":"PECA","descricao":"Disco","quantidade":1,"valorUnitario":120.00}]}
+                """;
+
+        given().contentType(ContentType.JSON).body(corpo)
+                .when().post(ORCAMENTOS + "/" + original + "/adendos")
+                .then().statusCode(409)
+                .contentType(containsString("application/problem+json"));
+
+        given().when().post(ORCAMENTOS + "/" + original + "/aprovar").then().statusCode(200);
+        given().contentType(ContentType.JSON).body(corpo)
+                .when().post(ORCAMENTOS + "/" + original + "/adendos")
+                .then().statusCode(201)
+                .header("Location", containsString(ORCAMENTOS))
+                .body("tipo", equalTo("ADENDO"))
+                .body("status", equalTo("PENDENTE"))
+                .body("orcamentoOrigemUuid", equalTo(original))
+                .body("valorTotal", equalTo(120.00f));
+
+        given().contentType(ContentType.JSON).body(corpo)
+                .when().post(ORCAMENTOS + "/" + UUID.randomUUID() + "/adendos")
+                .then().statusCode(404);
     }
 }

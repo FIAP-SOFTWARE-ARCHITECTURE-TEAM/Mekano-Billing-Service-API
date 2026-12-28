@@ -14,8 +14,8 @@ O plano de etapas continua identificando T4, T5 e T6 pelos nomes originais, mas,
 | T5 | `feature/billing-rest-api` | REST, DTOs, validação, erros e testes | Implementada nesta branch conjunta |
 | T6 | `feature/billing-local-runtime` | Dockerfile e Compose local | Implementada nesta branch conjunta |
 | T7 | `feature/billing-acceptance-docs` | Cenários BDD/Postman | Implementada |
-| T8 | `feature/billing-quality-gates` | Gates CI e cobertura mínima de 80% | Pendente |
-| T9 | `feature/billing-evolution-whatsapp` | Saída WhatsApp pela Evolution | Pendente; iniciar só após T7/T8 |
+| T8 | `feature/billing-quality-gates` | Gates CI e cobertura mínima de 80% | Gate de 80% implementado; Sonar pendente |
+| T9 | `feature/billing-evolution-whatsapp` | Saída WhatsApp pela Evolution | Implementada na onda 5 (`feature/billing-onda-5`) |
 | T10 | `feature/mercado-pago` | Orders API com QR dinâmico, webhook e simulação | Implementada na branch `feature/mercado-pago`; integração automática com a OS pendente |
 
 T4–T6 foram implementadas sem alterar `main`, sem commit/push e sem introduzir Evolution, broker ou webhook. A integração de respostas via webhook segue fora do escopo atual.
@@ -24,11 +24,11 @@ T7 foi entregue na branch `feature/billing-acceptance-docs` apenas com artefatos
 
 ## Estado entregue em T4–T6
 
-O schema Flyway do Billing inicia em V1 e contém `orcamentos`, `itens_orcamento`, `pagamentos` e `outbox_events` até V4. Os adapters implementam os ports de orçamento, pagamento e outbox; os services agora são beans CDI e transacionam escritas. REST usa `/api/v4`, DTOs e `application/problem+json`; todos os endpoints estão públicos neste estágio, sem serviço de identidade ou enforcement de autenticação/autorização. Compose tem somente API Billing e PostgreSQL 16 próprio.
+O schema Flyway do Billing inicia em V1 e contém `orcamentos`, `itens_orcamento`, `pagamentos` e `outbox_events` até V4. Os adapters implementam os ports de orçamento, pagamento e outbox; os services agora são beans CDI e transacionam escritas. REST usa `/api/v4`, DTOs e `application/problem+json`; os endpoints exigem JWT EdDSA e o perfil da rota (só o webhook do Mercado Pago é público, com assinatura `x-signature`); erros: `400` (entrada), `404`, `409` (estado). Compose tem somente API Billing e PostgreSQL 16 próprio.
 
 ## Estado entregue em T7
 
-Os cenários de aceitação Gherkin estão em [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md), com rastreabilidade para os endpoints e para a coleção Postman. A coleção executável em [`postman/mekano-billing-service.postman_collection.json`](postman/mekano-billing-service.postman_collection.json) cobre o fluxo feliz de orçamento, reprovação, pagamento com confirmação idempotente e respostas de erro RFC 7807 (`400`/`404`/`409`/`422`). A execução automatizada no CI fica para T8.
+Os cenários de aceitação Gherkin estão em [`07-aceitacao-bdd.md`](07-aceitacao-bdd.md), com rastreabilidade para os endpoints e para a coleção Postman. A coleção executável em [`postman/mekano-billing-service.postman_collection.json`](postman/mekano-billing-service.postman_collection.json) cobre o fluxo feliz de orçamento, reprovação, pagamento com confirmação idempotente e respostas de erro RFC 7807 (`400`/`404`/`409`).
 
 ## Estado entregue em T10 — Mercado Pago
 
@@ -51,23 +51,18 @@ A chamada automática a partir da finalização da OS continua fora deste reposi
 `Mekano-API` ainda não publica evento após o commit nem possui broker. O endpoint do Billing é o
 ingresso de teste; o futuro consumidor de fila reutiliza o mesmo caso de uso.
 
-### Verificação da T10
+### Verificação
 
-A suíte completa roda com Docker ativo (`Rancher Desktop` ou equivalente) por causa do PostgreSQL
-16 DevServices:
+A contagem de testes e a cobertura da última execução ficam na seção "Verificar o build" do
+[README](../README.md). O ambiente `fake` não faz chamadas externas; a validação com a Orders API
+real exige `.env` preenchido e webhook público (ngrok).
 
-```bash
-./mvnw -B -ntp verify
-```
+## Autenticação e perfis
 
-Resultado atual: **65 testes, 0 falhas**, com `billing-domain` (22), `billing-application` (22),
-`billing-infrastructure` (7, incluindo Flyway V1–V5, persistência e outbox) e `billing-rest`
-(14, incluindo webhook, QR PNG e simulação). O ambiente `fake` não faz chamadas externas; a
-validação com a Orders API real exige `.env` preenchido e webhook público (ngrok).
-
-## Autenticação ainda não implementada
-
-Os microsserviços irmãos não fornecem serviço de identidade/JWT para o Billing. Como referência legada, o GET de orçamento usava `admin`, `atendente`, `mecanico` e `cliente`; aprovar/reprovar eram públicos por UUID; a criação atual do Billing não tinha equivalente legado. A confirmação de pagamento usava `admin`/`financeiro` em `OrdemDeServicoResource.confirmarPagamento` (AGENTS.md registra a mesma política para `PagamentoResource`). Esses papéis são apenas documentais e não são aplicados. A confirmação atual é lançamento manual de referência/estado; não confirma nem valida transação por integração com gateway.
+Os endpoints exigem JWT EdDSA (`iss`/`aud` `mekano-api`) e o perfil da rota no claim `groups`
+(RN-046, `specs/SECURITY.md` §2.2). O administrador herda recepcionista e mecânico; o cliente só
+acessa os próprios registros. A única rota pública é o webhook do Mercado Pago, protegido pela
+assinatura `x-signature`.
 
 ## Etapas anteriores
 

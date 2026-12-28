@@ -20,8 +20,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
@@ -31,16 +29,19 @@ env:
 
 jobs:
   build-and-push:
+    permissions:
+      contents: read
+      packages: write
     name: Build & Push Docker Image
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.tag }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -51,7 +52,7 @@ jobs:
         run: echo "tag=${{ github.sha }}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: Dockerfile
@@ -61,28 +62,32 @@ jobs:
             ${{ env.IMAGE_NAME }}:latest
 
   infra-app:
+    permissions:
+      contents: read
+      id-token: write
     name: Terraform AWS App (${{ inputs.environment || 'prod' }})
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'prod' }}
     outputs:
       irsa_role_arn: ${{ steps.tf_outputs.outputs.irsa_role_arn }}
       sqs_inbound_queue_url: ${{ steps.tf_outputs.outputs.sqs_inbound_queue_url }}
+      sqs_inbound_dlq_url: ${{ steps.tf_outputs.outputs.sqs_inbound_dlq_url }}
       os_inbound_queue_url: ${{ steps.tf_outputs.outputs.os_inbound_queue_url }}
     defaults:
       run:
         working-directory: terraform/app
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: '1.10.5'
           terraform_wrapper: false
@@ -113,19 +118,82 @@ jobs:
         run: |
           echo "irsa_role_arn=$(terraform output -raw irsa_role_arn)" >> "$GITHUB_OUTPUT"
           echo "sqs_inbound_queue_url=$(terraform output -raw sqs_inbound_queue_url)" >> "$GITHUB_OUTPUT"
+          echo "sqs_inbound_dlq_url=$(terraform output -raw sqs_inbound_dlq_url)" >> "$GITHUB_OUTPUT"
           echo "os_inbound_queue_url=$(terraform output -raw os_inbound_queue_url)" >> "$GITHUB_OUTPUT"
 
   deploy-k8s:
+    permissions:
+      contents: read
+      id-token: write
     name: Deploy to EKS (${{ inputs.environment || 'prod' }})
     needs: [build-and-push, infra-app]
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'prod' }}
+    # Valores obrigatórios do deploy: vêm dos outputs do Terraform, de vars.* (não secretos) e de secrets.*.
+    # O passo "Validar pré-requisitos" falha o job se algum faltar, em vez de subir com placeholder.
+    env:
+      BILLING_OS_EVENTS_QUEUE_URL: ${{ needs.infra-app.outputs.sqs_inbound_queue_url }}
+      BILLING_OS_EVENTS_DLQ_URL: ${{ needs.infra-app.outputs.sqs_inbound_dlq_url }}
+      OS_INBOUND_QUEUE_URL: ${{ needs.infra-app.outputs.os_inbound_queue_url }}
+      IRSA_ROLE_ARN: ${{ needs.infra-app.outputs.irsa_role_arn }}
+      REGISTRY_API_URL: ${{ vars.REGISTRY_API_URL }}
+      OS_API_URL: ${{ vars.OS_API_URL }}
+      AUTH_API_URL: ${{ vars.AUTH_API_URL }}
+      AUTH_SECRETS_PREFIX: mekano/${{ vars.AUTH_ENVIRONMENT || 'dev' }}/auth
+      EVOLUTION_API_URL: ${{ vars.EVOLUTION_API_URL }}
+      BILLING_NUMERO_RECEPCAO: ${{ vars.BILLING_NUMERO_RECEPCAO }}
+      EVOLUTION_API_KEY: ${{ secrets.EVOLUTION_API_KEY }}
+      GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+      MERCADO_PAGO_GATEWAY: ${{ vars.MERCADO_PAGO_GATEWAY || 'mercado-pago' }}
+      MERCADO_PAGO_ACCESS_TOKEN: ${{ secrets.MERCADO_PAGO_ACCESS_TOKEN }}
+      MERCADO_PAGO_WEBHOOK_SECRET: ${{ secrets.MERCADO_PAGO_WEBHOOK_SECRET }}
+      MERCADO_PAGO_EXTERNAL_POS_ID: ${{ vars.MERCADO_PAGO_EXTERNAL_POS_ID }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Validar pré-requisitos do deploy
+        run: |
+          faltando=()
+          # Nome da variável de ambiente -> origem a configurar (mostrada na mensagem de erro).
+          declare -A obrigatorios=(
+            [BILLING_OS_EVENTS_QUEUE_URL]='output sqs_inbound_queue_url do terraform/app'
+            [BILLING_OS_EVENTS_DLQ_URL]='output sqs_inbound_dlq_url do terraform/app'
+            [OS_INBOUND_QUEUE_URL]='output os_inbound_queue_url do terraform/app'
+            [IRSA_ROLE_ARN]='output irsa_role_arn do terraform/app'
+            [REGISTRY_API_URL]='GitHub vars.REGISTRY_API_URL'
+            [OS_API_URL]='GitHub vars.OS_API_URL'
+            [AUTH_API_URL]='GitHub vars.AUTH_API_URL'
+            [EVOLUTION_API_URL]='GitHub vars.EVOLUTION_API_URL'
+            [BILLING_NUMERO_RECEPCAO]='GitHub vars.BILLING_NUMERO_RECEPCAO'
+            [EVOLUTION_API_KEY]='GitHub secrets.EVOLUTION_API_KEY'
+            [GHCR_PULL_TOKEN]='GitHub secrets.GHCR_PULL_TOKEN (PAT classic com read:packages)'
+          )
+          for nome in "${!obrigatorios[@]}"; do
+            valor="${!nome:-}"
+            if [ -z "${valor//[[:space:]]/}" ] || [[ "$valor" == REPLACE_WITH_* ]]; then
+              faltando+=("$nome <- ${obrigatorios[$nome]}")
+            fi
+          done
+          if [ "$MERCADO_PAGO_GATEWAY" = "mercado-pago" ]; then
+            for nome in MERCADO_PAGO_ACCESS_TOKEN MERCADO_PAGO_WEBHOOK_SECRET; do
+              if [ -z "${!nome:-}" ]; then
+                faltando+=("$nome <- GitHub secrets.$nome (obrigatório com MERCADO_PAGO_GATEWAY=mercado-pago)")
+              fi
+            done
+            pos_id="${MERCADO_PAGO_EXTERNAL_POS_ID:-}"
+            if [ -z "${pos_id//[[:space:]]/}" ] || [[ "$pos_id" == REPLACE_WITH_* ]]; then
+              faltando+=("MERCADO_PAGO_EXTERNAL_POS_ID <- GitHub vars.MERCADO_PAGO_EXTERNAL_POS_ID (obrigatório com MERCADO_PAGO_GATEWAY=mercado-pago)")
+            fi
+          fi
+          if [ ${#faltando[@]} -gt 0 ]; then
+            echo "::error::Deploy abortado: pré-requisitos ausentes ou com placeholder (veja README, seção Deploy)."
+            printf 'Faltando: %s\n' "${faltando[@]}" >&2
+            exit 1
+          fi
 
       - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -138,15 +206,11 @@ jobs:
 
       - name: Sync Secret from AWS Secrets Manager
         env:
-          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
           GHCR_PULL_USER: ${{ vars.GHCR_PULL_USER || github.actor }}
-          MERCADO_PAGO_ACCESS_TOKEN: ${{ secrets.MERCADO_PAGO_ACCESS_TOKEN }}
-          MERCADO_PAGO_WEBHOOK_SECRET: ${{ secrets.MERCADO_PAGO_WEBHOOK_SECRET }}
         run: |
-          if [ -z "$GHCR_PULL_TOKEN" ]; then
-            echo "Erro: secret GHCR_PULL_TOKEN não configurado no GitHub (PAT classic com permissão read:packages)." >&2
-            exit 1
-          fi
+          # Chave pública do JWT e segredo do serviço "billing": Secrets Manager do Mekano-Serverless
+          AUTH_DIR="$RUNNER_TEMP/auth"
+          bash .github/scripts/auth-secrets.sh "$AUTH_DIR" billing
           kubectl create namespace "${{ env.K8S_NAMESPACE }}" --dry-run=client -o yaml | kubectl apply -f -
           kubectl create secret docker-registry ghcr-pull-secret \
             --namespace "${{ env.K8S_NAMESPACE }}" \
@@ -170,6 +234,9 @@ jobs:
             --from-literal=BILLING_DB_PASSWORD="$BILLING_DB_PASSWORD" \
             --from-literal=MERCADO_PAGO_ACCESS_TOKEN="${MERCADO_PAGO_ACCESS_TOKEN:-}" \
             --from-literal=MERCADO_PAGO_WEBHOOK_SECRET="${MERCADO_PAGO_WEBHOOK_SECRET:-}" \
+            --from-file=BILLING_SERVICE_SECRET="$AUTH_DIR/service-secret" \
+            --from-file=JWT_PUBLIC_KEY="$AUTH_DIR/publicKey.pem" \
+            --from-literal=EVOLUTION_API_KEY="$EVOLUTION_API_KEY" \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Apply Kustomize manifests
@@ -184,13 +251,19 @@ jobs:
           kubectl annotate serviceaccount mekano-billing-service \
             --namespace "${{ env.K8S_NAMESPACE }}" \
             --overwrite \
-            "eks.amazonaws.com/role-arn=${{ needs.infra-app.outputs.irsa_role_arn }}"
+            "eks.amazonaws.com/role-arn=${IRSA_ROLE_ARN}"
 
           CONFIG_PATCH=$(jq -n \
             --arg aws_region "${{ env.AWS_REGION }}" \
-            --arg inbound_queue_url "${{ needs.infra-app.outputs.sqs_inbound_queue_url }}" \
-            --arg os_inbound_queue_url "${{ needs.infra-app.outputs.os_inbound_queue_url }}" \
-            --arg mp_gateway "${{ vars.MERCADO_PAGO_GATEWAY || 'mercado-pago' }}" \
+            --arg inbound_queue_url "$BILLING_OS_EVENTS_QUEUE_URL" \
+            --arg inbound_dlq_url "$BILLING_OS_EVENTS_DLQ_URL" \
+            --arg os_inbound_queue_url "$OS_INBOUND_QUEUE_URL" \
+            --arg registry_api_url "$REGISTRY_API_URL" \
+            --arg os_api_url "$OS_API_URL" \
+            --arg auth_api_url "$AUTH_API_URL" \
+            --arg evolution_api_url "$EVOLUTION_API_URL" \
+            --arg numero_recepcao "$BILLING_NUMERO_RECEPCAO" \
+            --arg mp_gateway "$MERCADO_PAGO_GATEWAY" \
             --arg mp_sim "${{ vars.MERCADO_PAGO_PERMITIR_SIMULACAO || 'false' }}" \
             --arg mp_user_id "${{ vars.MERCADO_PAGO_USER_ID || '' }}" \
             --arg mp_pos_id "${{ vars.MERCADO_PAGO_EXTERNAL_POS_ID || '' }}" \
@@ -199,7 +272,13 @@ jobs:
               data: {
                 AWS_REGION: $aws_region,
                 BILLING_OS_EVENTS_QUEUE_URL: $inbound_queue_url,
+                BILLING_OS_EVENTS_DLQ_URL: $inbound_dlq_url,
                 OS_INBOUND_QUEUE_URL: $os_inbound_queue_url,
+                REGISTRY_API_URL: $registry_api_url,
+                OS_API_URL: $os_api_url,
+                AUTH_API_URL: $auth_api_url,
+                EVOLUTION_API_URL: $evolution_api_url,
+                BILLING_NUMERO_RECEPCAO: $numero_recepcao,
                 MERCADO_PAGO_GATEWAY: $mp_gateway,
                 MERCADO_PAGO_PERMITIR_SIMULACAO: $mp_sim,
                 MERCADO_PAGO_USER_ID: $mp_user_id,

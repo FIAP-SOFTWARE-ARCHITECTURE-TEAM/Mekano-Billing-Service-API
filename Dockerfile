@@ -6,6 +6,7 @@ COPY billing-domain/pom.xml billing-domain/pom.xml
 COPY billing-application/pom.xml billing-application/pom.xml
 COPY billing-infrastructure/pom.xml billing-infrastructure/pom.xml
 COPY billing-rest/pom.xml billing-rest/pom.xml
+COPY billing-coverage/pom.xml billing-coverage/pom.xml
 COPY billing-domain billing-domain
 COPY billing-application billing-application
 COPY billing-infrastructure billing-infrastructure

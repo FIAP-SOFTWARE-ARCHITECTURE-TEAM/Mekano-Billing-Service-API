@@ -6,6 +6,8 @@ import com.fiap.mekano.billing.rest.api.dto.IniciarPagamentoRequest;
 import com.fiap.mekano.billing.rest.api.dto.PagamentoResponse;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
+import com.fiap.mekano.billing.rest.security.AcessoCliente;
+import com.fiap.mekano.billing.rest.security.Perfis;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.Consumes;
@@ -27,8 +29,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import java.util.UUID;
 
-// Referência legada: confirmar pagamento usava admin/financeiro (OrdemDeServicoResource.confirmarPagamento;
-// AGENTS.md registra a mesma política para PaymentResource). Apenas referência, sem identidade ou enforcement.
+// Perfis por endpoint: SECURITY.md §2.2 (RN-046). A recepção opera o pagamento manual; o cliente só consulta o próprio.
 @RequestScoped
 @Path("/pagamentos")
 @Consumes(MediaType.APPLICATION_JSON)
@@ -43,15 +44,19 @@ public class PagamentoResource {
                     + "Não é o UUID do orçamento.";
 
     private final PagamentoService pagamentoService;
+    private final AcessoCliente acessoCliente;
     private final UriInfo uriInfo;
 
     @Inject
-    public PagamentoResource(PagamentoService pagamentoService, @Context UriInfo uriInfo) {
+    public PagamentoResource(PagamentoService pagamentoService, AcessoCliente acessoCliente,
+                             @Context UriInfo uriInfo) {
         this.pagamentoService = pagamentoService;
+        this.acessoCliente = acessoCliente;
         this.uriInfo = uriInfo;
     }
 
     @POST
+    @Perfis(Perfis.RECEPCIONISTA)
     @Operation(operationId = "iniciarPagamento",
             summary = "Inicia um pagamento manual para um orçamento aprovado",
             description = "Cria um pagamento em AGUARDANDO_PAGAMENTO para o orçamento informado. É "
@@ -59,8 +64,7 @@ public class PagamentoResource {
     @APIResponses({
             @APIResponse(responseCode = "201", description = "Pagamento criado"),
             @APIResponse(responseCode = "404", description = "Orçamento não encontrado"),
-            @APIResponse(responseCode = "409", description = "Orçamento não está APROVADO"),
-            @APIResponse(responseCode = "422", description = "Regra de domínio violada")
+            @APIResponse(responseCode = "409", description = "Orçamento não está APROVADO")
     })
     public Response iniciar(
             @RequestBody(description = "Orçamento que será pago. O `orcamentoUuid` é o UUID interno "
@@ -74,6 +78,7 @@ public class PagamentoResource {
 
     @GET
     @Path("/{pagamentoUuid}")
+    @Perfis({Perfis.RECEPCIONISTA, Perfis.CLIENTE})
     @Operation(operationId = "buscarPagamento",
             summary = "Consulta um pagamento pelo UUID interno",
             description = "Retorna o pagamento usando o UUID interno do Billing. Não aceita o UUID "
@@ -85,11 +90,14 @@ public class PagamentoResource {
     public PagamentoResponse buscar(
             @Parameter(description = DESCRICAO_PAGAMENTO_UUID, required = true)
             @PathParam("pagamentoUuid") UUID pagamentoUuid) {
-        return PagamentoResponse.from(pagamentoService.buscar(pagamentoUuid));
+        var pagamento = pagamentoService.buscar(pagamentoUuid);
+        acessoCliente.exigirDonoDoOrcamento(pagamento.getOrcamentoUuid());
+        return PagamentoResponse.from(pagamento);
     }
 
     @POST
     @Path("/{pagamentoUuid}/confirmar")
+    @Perfis(Perfis.RECEPCIONISTA)
     @Operation(operationId = "confirmarPagamento",
             summary = "Confirma um pagamento manual",
             description = "Confirma o pagamento em AGUARDANDO_PAGAMENTO e registra o evento no outbox. "
@@ -100,7 +108,7 @@ public class PagamentoResource {
             @APIResponse(responseCode = "404", description = "Pagamento não encontrado"),
             @APIResponse(responseCode = "409",
                     description = "Pagamento já confirmado com outra referência ou status inválido"),
-            @APIResponse(responseCode = "422", description = "Referência externa não informada")
+            @APIResponse(responseCode = "400", description = "Referência externa não informada")
     })
     public PagamentoResponse confirmar(
             @Parameter(description = DESCRICAO_PAGAMENTO_UUID, required = true)

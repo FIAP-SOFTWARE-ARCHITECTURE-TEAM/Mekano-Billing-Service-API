@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fiap.mekano.billing.application.service.pedidopagamento.MercadoPagoWebhookService;
 import com.fiap.mekano.billing.domain.exception.DomainException;
+import com.fiap.mekano.billing.rest.security.Publico;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -23,6 +24,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import java.util.Map;
 
+@Publico
 @RequestScoped
 @Path("/mercado-pago/webhooks")
 @Consumes(MediaType.APPLICATION_JSON)
@@ -45,12 +47,14 @@ public class MercadoPagoWebhookResource {
     @Operation(operationId = "receberWebhookMercadoPago",
             summary = "Recebe notificações do Mercado Pago",
             description = "Processa notificações de order (por exemplo, order.processed), extrai o "
-                    + "identificador em data.id (ou id) e sincroniza o pedido correspondente. Quando "
-                    + "MERCADO_PAGO_WEBHOOK_SECRET está configurado, valida o cabeçalho x-signature.")
+                    + "identificador em data.id (ou id) e sincroniza o pedido correspondente. A assinatura "
+                    + "x-signature é sempre obrigatória e conferida com MERCADO_PAGO_WEBHOOK_SECRET (HMAC-SHA256 "
+                    + "sobre id, x-request-id e ts), com ts dentro da janela de tolerância; sem segredo "
+                    + "configurado, sem assinatura ou sem identificador do pedido a resposta é 401 (RN-027).")
     @APIResponses({
             @APIResponse(responseCode = "200", description = "Notificação processada"),
             @APIResponse(responseCode = "400", description = "Corpo ausente ou inválido"),
-            @APIResponse(responseCode = "401", description = "Assinatura inválida")
+            @APIResponse(responseCode = "401", description = "Assinatura inválida ou ausente (conferida antes de ler o corpo)")
     })
     public Response receber(
             @RequestBody(description = "Payload JSON enviado pelo Mercado Pago. O Billing lê o ID do "
@@ -60,6 +64,7 @@ public class MercadoPagoWebhookResource {
             @HeaderParam("x-signature") String signature,
             @Parameter(description = "Identificador da requisição usado no manifesto da assinatura")
             @HeaderParam("x-request-id") String requestId) {
+        webhookService.exigirCabecalhoDeAssinatura(signature);
         String orderId = extrairOrderId(body);
         webhookService.processar(orderId, signature, requestId);
         return Response.ok(Map.of("status", "ok")).build();

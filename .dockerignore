@@ -11,3 +11,4 @@
 !billing-infrastructure/src/**
 !billing-rest/pom.xml
 !billing-rest/src/**
+!billing-coverage/pom.xml

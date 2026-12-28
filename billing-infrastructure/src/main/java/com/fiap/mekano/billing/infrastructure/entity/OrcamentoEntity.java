@@ -25,6 +25,21 @@ public class OrcamentoEntity {
     @Column(name = "ordem_servico_uuid")
     public UUID ordemServicoUuid;
 
+    @Column(name = "cliente_uuid")
+    public UUID clienteUuid;
+
+    @Column(nullable = false, length = 10)
+    public String tipo;
+
+    @Column(name = "orcamento_origem_uuid")
+    public UUID orcamentoOrigemUuid;
+
+    @Column(name = "substituido_por_uuid")
+    public UUID substituidoPorUuid;
+
+    @Column(name = "motivo_reprovacao", length = 255)
+    public String motivoReprovacao;
+
     @Column(nullable = false, length = 255)
     public String descricao;
 

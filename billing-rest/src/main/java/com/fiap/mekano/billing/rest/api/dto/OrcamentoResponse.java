@@ -17,19 +17,28 @@ public record OrcamentoResponse(
         @Schema(description = "UUID da Ordem de Serviço (OS) no serviço de OS, externo ao Billing.",
                 example = "3fa85f64-5717-4562-b3fc-2c963f66afa6")
         UUID ordemServicoUuid,
+        @Schema(description = "Tipo: INICIAL ou ADENDO (RN-020).", example = "INICIAL")
+        String tipo,
+        @Schema(description = "Orçamento aprovado que o adendo complementa; nulo no inicial.")
+        UUID orcamentoOrigemUuid,
         @Schema(description = "Descrição do orçamento.", example = "Serviço de freios")
         String descricao,
         @Schema(description = "Itens que compõem o orçamento.")
         List<ItemOrcamentoResponse> itens,
-        @Schema(description = "Valor total do orçamento, em reais (BRL).", example = "150.00")
+        @Schema(description = "Valor total do orçamento, em reais (BRL). No adendo, só os itens novos.",
+                example = "150.00")
         BigDecimal valorTotal,
-        @Schema(description = "Status do orçamento: PENDENTE, APROVADO, REPROVADO ou EXPIRADO.",
+        @Schema(description = "Status do orçamento: PENDENTE, APROVADO, REPROVADO, EXPIRADO ou CANCELADO.",
                 example = "PENDENTE")
         String status,
-        @Schema(description = "Data/hora de criação do orçamento.")
+        @Schema(description = "Motivo opcional da reprovação (RN-019).")
+        String motivoReprovacao,
+        @Schema(description = "No orçamento CANCELADO, o orçamento que o substituiu (RN-043).")
+        UUID substituidoPorUuid,
+        @Schema(description = "Data/hora de criação (emissão) do orçamento, em UTC.")
         LocalDateTime criadoEm,
-        @Schema(description = "Data/hora de expiração. Presente apenas quando o orçamento está "
-                + "vinculado a uma OS.")
+        @Schema(description = "Data/hora de expiração (72 h da emissão), em UTC. Presente apenas quando o "
+                + "orçamento está vinculado a uma OS.")
         LocalDateTime expiraEm
 ) {
     public static OrcamentoResponse from(Orcamento orcamento) {
@@ -43,10 +52,14 @@ public record OrcamentoResponse(
         return new OrcamentoResponse(
                 orcamento.getUuid(),
                 orcamento.getOrdemServicoUuid(),
+                orcamento.getTipo().name(),
+                orcamento.getOrcamentoOrigemUuid(),
                 orcamento.getDescricao(),
                 itens,
                 orcamento.getValorTotal().valor(),
                 orcamento.getStatus().name(),
+                orcamento.getMotivoReprovacao(),
+                orcamento.getSubstituidoPorUuid(),
                 orcamento.getCriadoEm(),
                 orcamento.getExpiraEm());
     }

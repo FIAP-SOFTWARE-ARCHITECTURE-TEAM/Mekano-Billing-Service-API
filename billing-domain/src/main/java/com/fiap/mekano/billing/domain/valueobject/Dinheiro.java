@@ -1,6 +1,6 @@
 package com.fiap.mekano.billing.domain.valueobject;
 
-import com.fiap.mekano.billing.domain.exception.DomainException;
+import com.fiap.mekano.billing.domain.exception.ValidacaoException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -13,18 +13,18 @@ public record Dinheiro(BigDecimal valor) {
 
     public Dinheiro {
         if (valor == null) {
-            throw new DomainException("valor monetário não pode ser nulo");
+            throw new ValidacaoException("valor monetário não pode ser nulo");
         }
         try {
             valor = valor.setScale(ESCALA, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
-            throw new DomainException("valor monetário deve possuir no máximo duas casas decimais");
+            throw new ValidacaoException("valor monetário deve possuir no máximo duas casas decimais");
         }
         if (valor.signum() < 0) {
-            throw new DomainException("valor monetário não pode ser negativo");
+            throw new ValidacaoException("valor monetário não pode ser negativo");
         }
         if (valor.precision() > PRECISAO) {
-            throw new DomainException("valor monetário excede o limite NUMERIC(19,2)");
+            throw new ValidacaoException("valor monetário excede o limite NUMERIC(19,2)");
         }
     }
 

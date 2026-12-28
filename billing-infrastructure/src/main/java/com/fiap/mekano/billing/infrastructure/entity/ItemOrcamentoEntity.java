@@ -32,4 +32,10 @@ public class ItemOrcamentoEntity {
 
     @Column(name = "valor_unitario", nullable = false, precision = 19, scale = 2)
     public BigDecimal valorUnitario;
+
+    @Column(length = 10)
+    public String tipo;
+
+    @Column(name = "referencia_uuid")
+    public UUID referenciaUuid;
 }

@@ -5,6 +5,7 @@ import com.fiap.mekano.billing.domain.gateway.CriarPedidoQrCommand;
 import com.fiap.mekano.billing.domain.gateway.PedidoMercadoPago;
 import com.fiap.mekano.billing.domain.port.out.MercadoPagoGatewayPort;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -46,19 +47,28 @@ public class FakeMercadoPagoGateway implements MercadoPagoGatewayPort {
     }
 
     @Override
-    public String listarPos(String externalId, String externalStoreId) {
-        return """
-                {"paging":{"total":1,"offset":0,"limit":30},"data":[{"id":1,"name":"Caixa Fake","external_id":"%s","store_id":1,"external_store_id":"%s"}]}
-                """.formatted(
-                externalId == null ? "POS-FAKE" : externalId,
-                externalStoreId == null ? "LOJA-FAKE" : externalStoreId);
+    public void estornarPedido(String orderId) {
+        PedidoMercadoPago atual = pedidos.get(orderId);
+        pedidos.put(orderId, new PedidoMercadoPago(
+                orderId, "refunded", "refunded", atual == null ? null : atual.qrData()));
     }
 
     @Override
-    public String listarLojas(String externalId) {
-        return """
-                {"paging":{"total":1,"offset":0,"limit":30},"results":[{"id":"1","name":"Loja Fake","external_id":"%s"}]}
-                """.formatted(externalId == null ? "LOJA-FAKE" : externalId);
+    public Map<String, Object> listarPos(String externalId, String externalStoreId) {
+        return pagina("data", Map.of(
+                "id", 1,
+                "name", "Caixa Fake",
+                "external_id", externalId == null ? "POS-FAKE" : externalId,
+                "store_id", 1,
+                "external_store_id", externalStoreId == null ? "LOJA-FAKE" : externalStoreId));
+    }
+
+    @Override
+    public Map<String, Object> listarLojas(String externalId) {
+        return pagina("results", Map.of(
+                "id", "1",
+                "name", "Loja Fake",
+                "external_id", externalId == null ? "LOJA-FAKE" : externalId));
     }
 
     @Override
@@ -73,6 +83,12 @@ public class FakeMercadoPagoGateway implements MercadoPagoGatewayPort {
         PedidoMercadoPago atual = consultarPedido(orderId);
         pedidos.put(orderId, new PedidoMercadoPago(
                 atual.orderId(), "processed", "accredited", atual.qrData()));
+    }
+
+    private static Map<String, Object> pagina(String chave, Map<String, Object> item) {
+        return Map.of(
+                "paging", Map.of("total", 1, "offset", 0, "limit", 30),
+                chave, List.of(item));
     }
 
     private String gerarQrData() {

@@ -33,9 +33,12 @@ public class DomainExceptionMapper implements ExceptionMapper<DomainException> {
 
     private String title(int status) {
         return switch (status) {
+            case 400 -> "Requisicao invalida";
+            case 401 -> "Nao autenticado";
+            case 403 -> "Acesso negado";
             case 404 -> "Recurso nao encontrado";
             case 409 -> "Conflito de estado";
-            case 422 -> "Regra de negocio nao atendida";
+            case 503 -> "Servico indisponivel";
             default -> "Requisicao rejeitada";
         };
     }
